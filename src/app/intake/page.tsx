@@ -1,0 +1,163 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useEstimator } from '@/components/intake/useEstimator';
+import { SpecCard } from '@/components/intake/SpecCard';
+
+const REQUIRED = ['origin', 'destination', 'bedrooms', 'date'];
+
+const STATE_COPY: Record<string, string> = {
+  connecting: 'connecting',
+  listening: 'listening',
+  thinking: 'thinking',
+  speaking: 'speaking',
+};
+
+export default function IntakePage() {
+  const jobId = 'job_live_' + (typeof window === 'undefined' ? 'ssr' : 'session');
+  const est = useEstimator(jobId);
+  const [draft, setDraft] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+
+  const missing = REQUIRED.filter((f) => {
+    const v = est.spec[f as keyof typeof est.spec];
+    return v === null || v === undefined || (Array.isArray(v) && v.length === 0);
+  });
+
+  return (
+    <main className="mx-auto max-w-4xl px-5 pb-20 pt-10">
+      <Link href="/" className="cite font-sans text-xs">
+        ← back
+      </Link>
+
+      <h1 className="mt-6 font-serif text-4xl leading-tight tracking-tight">
+        Tell the estimator about your move.
+      </h1>
+      <p className="mt-3 max-w-measure font-serif text-lg italic leading-relaxed text-muted">
+        It asks what a professional estimator would ask, then hands the answers to a
+        negotiator that calls movers and makes them bid against each other. Speak or type —
+        the same agent, the same questions, the same result.
+      </p>
+
+      {est.lane === 'idle' && (
+        <div className="mt-8 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => est.start('voice')}
+            className="border-2 border-accent px-6 py-3 font-sans text-sm transition-colors hover:bg-accent hover:text-paper"
+          >
+            🎙 Speak <span className="opacity-60">(needs a microphone)</span>
+          </button>
+          {/* Co-equal, offered BEFORE any permission prompt — never a post-denial fallback. */}
+          <button
+            type="button"
+            onClick={() => est.start('text')}
+            className="border-2 border-ink px-6 py-3 font-sans text-sm transition-colors hover:bg-ink hover:text-paper"
+          >
+            ⌨ Type instead <span className="opacity-60">(no microphone needed)</span>
+          </button>
+        </div>
+      )}
+
+      {est.notice && (
+        <p className="mt-5 border-l-2 border-accent bg-accent/[0.05] py-3 pl-4 font-sans text-sm">
+          {est.notice}
+        </p>
+      )}
+
+      {est.lane !== 'idle' && (
+        <div className="mt-8 grid gap-8 md:grid-cols-[1fr_320px]">
+          {/* conversation */}
+          <section>
+            <div className="flex items-center gap-3 border-b border-rule pb-2">
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${est.state === 'speaking' ? 'bg-accent' : 'bg-muted'}`}
+              />
+              <span className="font-sans text-[10px] uppercase tracking-[0.18em] text-faint">
+                {est.lane === 'voice' ? STATE_COPY[est.state] : 'text session'}
+              </span>
+              <button
+                type="button"
+                onClick={() => void est.stop()}
+                className="ml-auto font-sans text-xs text-muted underline"
+              >
+                end
+              </button>
+            </div>
+
+            <div className="mt-4 max-h-[380px] space-y-4 overflow-y-auto pr-2">
+              {est.turns.length === 0 && (
+                <p className="font-sans text-sm text-faint">
+                  {est.lane === 'voice'
+                    ? 'Say where you are moving from and to.'
+                    : 'Type where you are moving from and to.'}
+                </p>
+              )}
+              {est.turns.map((t, i) => (
+                <p key={i} className="font-sans text-sm leading-relaxed">
+                  <span className="text-[10px] uppercase tracking-wider text-faint">
+                    {t.who === 'agent' ? 'estimator' : 'you'}
+                  </span>
+                  <br />
+                  <span className={t.who === 'agent' ? 'text-ink' : 'text-muted'}>{t.text}</span>
+                </p>
+              ))}
+            </div>
+
+            <form
+              className="mt-4 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                est.sendText(draft);
+                setDraft('');
+              }}
+            >
+              <input
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  est.typing();
+                }}
+                placeholder={est.lane === 'voice' ? 'or type…' : 'type your answer…'}
+                className="flex-1 border border-rule bg-surface px-3 py-2 font-sans text-sm outline-none focus:border-accent"
+              />
+              <button
+                type="submit"
+                className="border border-ink px-4 py-2 font-sans text-sm hover:bg-ink hover:text-paper"
+              >
+                send
+              </button>
+            </form>
+          </section>
+
+          {/* live spec */}
+          <aside>
+            <SpecCard spec={est.spec} justLanded={est.justLanded} required={REQUIRED} />
+
+            <button
+              type="button"
+              disabled={missing.length > 0 || confirmed}
+              onClick={() => setConfirmed(true)}
+              className="mt-4 w-full border-2 border-ink px-4 py-3 font-sans text-sm transition-colors enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-not-allowed disabled:border-rule disabled:text-faint"
+            >
+              {confirmed ? '✓ Spec confirmed' : 'Confirm this spec'}
+            </button>
+            {/* Click-only. An irreversible action must never fire on an ASR misfire of "yeah". */}
+            <p className="mt-2 font-sans text-[10px] leading-relaxed text-faint">
+              Confirmation is a click, never a spoken word — nothing calls anyone until you
+              press this.
+            </p>
+
+            {confirmed && (
+              <p className="mt-4 border-l-2 border-accent py-2 pl-3 font-sans text-xs leading-relaxed">
+                Spec locked. Every call will read this exact object, word for word — that is
+                what makes the quotes comparable.
+              </p>
+            )}
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}

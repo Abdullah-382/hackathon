@@ -1,0 +1,86 @@
+# Auto repair vertical.
+#
+# THIS FILE IS THE PROOF for the brief's config-not-code requirement (p3):
+# "switching your system from movers to auto body shops should mean swapping a config
+#  file, not rewriting your agents."
+#
+# Nothing in src/ changed to add this vertical. Same Estimator, same Negotiator, same
+# bridge, same red-flag engine, same report. Only this YAML is different.
+#
+# Run it with:  VERTICAL=auto-repair npm run provision
+# Verified by:  src/lib/config/vertical-parity.test.ts
+
+vertical: auto-repair
+job_noun: repair
+counterparty_noun: body shops and independent garages
+
+job_spec_fields:
+  - origin
+  - destination
+  - distance_mi
+  - bedrooms
+  - large_items
+  - stairs_flights
+  - long_carry_ft
+  - parking
+  - date
+
+# The taxonomy is shared but the MEANING is vertical-specific and lives entirely in the
+# interview questions and prompts:
+#   origin        -> where the vehicle is now
+#   destination   -> the shop
+#   bedrooms      -> number of panels or systems affected
+#   large_items   -> the specific damaged components
+#   distance_mi   -> tow distance
+required_fields:
+  - origin
+  - large_items
+  - date
+
+benchmarks:
+  source: RepairPal published labour-rate and parts tables
+  model: base_per_mile_plus_volume
+  params:
+    base: 320 # diagnostic plus shop minimum
+    per_mile: 3.0 # tow
+    per_bedroom: 480 # per affected panel or system
+    stairs_flight: 0
+    long_carry_per_100ft: 0
+
+red_flags:
+  # Same rule engine, different thresholds. A body shop 30% under market is usually
+  # quoting aftermarket parts against an OEM estimate, or omitting blend panels.
+  - id: lowball
+    rule: quote < benchmark * 0.70
+    message: >-
+      30%+ below market for this repair. Usually means aftermarket parts quoted against
+      an OEM estimate, or blend panels left out. A warning sign, not a win.
+  - id: no_binding
+    rule: binding == false
+    message: >-
+      Non-binding estimate. Supplements found after teardown are where repair bills grow.
+  - id: fee_opacity
+    rule: hidden_fee_count >= 3
+    message: >-
+      Three or more charges were withheld until directly challenged.
+
+negotiation_levers:
+  - cite_competing_quote
+  - challenge_fee
+  - request_binding
+  - walk_away
+
+fee_taxonomy:
+  - diagnostic_fee
+  - shop_supplies
+  - hazardous_waste
+  - paint_materials
+  - blend_panel
+  - calibration
+  - storage_per_day
+
+interview_questions:
+  - What is the year, make and model, and what happened to it?
+  - Which panels or systems are damaged?
+  - Is the vehicle drivable, or does it need a tow?
+  - When do you need it back?

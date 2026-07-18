@@ -43,7 +43,7 @@ export default async function ReportPage({
       <p className="mt-5 font-sans text-sm text-muted">
         Fair-market benchmark for this job:{' '}
         <span className="tnum text-ink">{money(report.benchmark)}</span>{' '}
-        <span className="text-faint">(FMCSA + moveBuddha rate tables)</span>
+        <span className="text-faint">({report.benchmarkSource})</span>
       </p>
 
       {/* ── ranked quotes ─────────────────────────────────────────────── */}

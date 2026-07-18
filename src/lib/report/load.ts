@@ -31,6 +31,8 @@ export interface ReportBundle {
   runId: string;
   spec: JobSpec;
   benchmark: number;
+  /** Where the benchmark came from — read from vertical config, never hardcoded in a page. */
+  benchmarkSource: string;
   ranked: RankedQuote[];
   lines: TranscriptLine[];
   headline: {
@@ -119,6 +121,7 @@ export async function assembleReport(runId: string): Promise<ReportBundle | null
     runId,
     spec,
     benchmark,
+    benchmarkSource: vertical.benchmarks.source,
     ranked,
     lines,
     headline: {

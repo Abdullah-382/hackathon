@@ -10,7 +10,7 @@
 import 'dotenv/config';
 import { loadVertical, loadAllCounterparties } from '../src/lib/config/loader';
 import { runNegotiation, StubTransport, orderCounterparties } from '../src/lib/bridge/index';
-import { emptyJobSpec, type JobSpec } from '../src/lib/types/job-spec';
+import { demoSpec } from './demo-spec';
 import { getSubscription } from '../src/lib/elevenlabs/client';
 import { AUTONOMOUS_CEILING } from '../src/lib/types/credits';
 import {
@@ -22,36 +22,6 @@ import {
   appendTranscript,
   recordCredits,
 } from '../src/lib/quotes/store';
-
-const DEMO_JOB_ID = 'job_cambridge_brooklyn';
-
-export function demoSpec(jobId = DEMO_JOB_ID): JobSpec {
-  const s = emptyJobSpec(jobId, 'movers');
-  s.origin = { city: 'Cambridge', state: 'MA', floor: 3, elevator: false };
-  s.destination = { city: 'Brooklyn', state: 'NY', floor: 1, elevator: true };
-  s.distance_mi = 215;
-  s.bedrooms = 2;
-  s.stairs_flights = 3;
-  s.long_carry_ft = 120;
-  s.large_items = ['upright piano'];
-  s.parking = 'street, no permit';
-  s.date = '2026-08-28';
-  s.walk_away_ceiling = 3200;
-  s.field_provenance = {
-    origin: 'speech',
-    destination: 'speech',
-    bedrooms: 'speech',
-    stairs_flights: 'speech',
-    large_items: 'speech',
-    distance_mi: 'document',
-    long_carry_ft: 'document',
-    parking: 'document',
-    date: 'speech',
-  };
-  s.confirmed_by_user = true;
-  s.confirmed_at = new Date().toISOString();
-  return s;
-}
 
 function arg(flag: string): string | null {
   const i = process.argv.indexOf(flag);
