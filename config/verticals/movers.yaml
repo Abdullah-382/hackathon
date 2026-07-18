@@ -1,0 +1,82 @@
+# Movers vertical.
+#
+# Challenge brief p3: "Vertical-specific parameters (job-spec taxonomy, price benchmarks,
+# red-flag rules, negotiation levers) should be configuration, not code: switching your
+# system from movers to auto body shops should mean swapping a config file, not rewriting
+# your agents."
+#
+# NOTHING in src/ may branch on `vertical`. If you find yourself writing
+# `if (vertical === 'movers')`, the value belongs in this file instead.
+
+vertical: movers
+job_noun: move
+counterparty_noun: moving companies
+
+job_spec_fields:
+  - origin
+  - destination
+  - distance_mi
+  - bedrooms
+  - large_items
+  - stairs_flights
+  - long_carry_ft
+  - parking
+  - date
+
+# The confirm gate refuses to place calls until these are present.
+required_fields:
+  - origin
+  - destination
+  - bedrooms
+  - date
+
+benchmarks:
+  source: FMCSA + moveBuddha published long-distance rate tables
+  model: base_per_mile_plus_volume
+  params:
+    base: 800
+    per_mile: 4.5
+    per_bedroom: 400
+    stairs_flight: 90
+    long_carry_per_100ft: 100
+
+red_flags:
+  # Industry guidance, quoted in the brief: "treat anything 30% below the competition as
+  # a warning sign". A lowball is not a win — it is the opening move of a bait-and-switch.
+  - id: lowball
+    rule: quote < benchmark * 0.70
+    message: >-
+      30%+ below market. FMCSA data shows sight-unseen estimates are 40% more likely to
+      end in a final bill above the quote. This is a warning sign, not a win.
+  - id: no_binding
+    rule: binding == false
+    message: >-
+      Non-binding estimate. The price on the truck is not the price on the phone.
+  - id: fee_opacity
+    rule: hidden_fee_count >= 3
+    message: >-
+      Three or more fees were withheld until directly challenged.
+
+negotiation_levers:
+  - cite_competing_quote
+  - challenge_fee
+  - request_binding
+  - walk_away
+
+fee_taxonomy:
+  - stairs
+  - long_carry
+  - fuel_surcharge
+  - packing_materials
+  - piano_handling
+  - shuttle
+  - storage_in_transit
+
+# The Estimator asks these, in order, then one large-items clarifier.
+# Deliberately short — four questions, not ten. Every extra turn costs credits, and spec
+# 7.3 caps what a judge session may burn.
+interview_questions:
+  - Where are you moving from, and where to?
+  - How many bedrooms, and what floor are you on at each end?
+  - Are there stairs, or is there an elevator?
+  - When are you planning to move?
