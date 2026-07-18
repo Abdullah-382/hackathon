@@ -64,6 +64,34 @@ Redline Moving Co.   hidden floor $2,310   (published in config/counterparties/r
 In the armed run the agent extracted Redline's **entire** concession range — it reached
 the exact floor we had written into config before any call was placed.
 
+### The scorecard — 15 live calls
+
+Ground truth is free here: we planted every fee and every floor ourselves, so scoring is a
+set comparison against committed YAML rather than a labelling exercise.
+
+```
+ACROSS 15 CALLS  (5 runs)
+  Planted fees found ........... 96.7%   (33/35)
+  Red-flag detection ........... 4/5
+  Structured outcome rate ...... 15/15
+  Deadlocks .................... 0/15
+  Mean movement, armed ......... 6.6%    (sd 8.6, n=9)
+  Mean movement, control ....... 3.3%    (sd 2.8, n=6)
+  Hidden floors reached ........ 3/15
+  Left on the table ............ $5,950
+  Median call duration ......... 43.1s
+```
+
+**Armed runs move prices twice as far as control runs.** That is the ablation holding up
+in aggregate, not just in the single headline case.
+
+Two numbers we are deliberately not hiding. **Red-flag detection is 4/5, not 5/5** — one
+lowball went uncaught. And **$5,950 left on the table** across fifteen calls is the money
+our agent did *not* win, measured against floors only we can see. A scorecard that only
+reported wins would be worth less than one that reports both.
+
+`npm run eval` regenerates this from stored runs.
+
 ---
 
 ## How the honesty constraints work
