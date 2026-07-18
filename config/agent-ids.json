@@ -1,0 +1,11 @@
+{
+  "vertical": "movers",
+  "estimator": "agent_4201kxvnyhp0eb3t80dawb9m6tgc",
+  "negotiator": "agent_6501kxvnym6zfq9vzss1grd9nvmp",
+  "counterparties": {
+    "apex": "agent_5401kxvnyp0rfc18aphbkb6rhsdx",
+    "harbor": "agent_8601kxvnyqphf48t2cz9e76dn1j4",
+    "redline": "agent_4301kxvnyv3yfgx8xjw1p97prrnh"
+  },
+  "provisioned_at": "2026-07-18T22:47:08.328Z"
+}

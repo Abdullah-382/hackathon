@@ -1,0 +1,15 @@
+{
+  "measured_at": "2026-07-18T22:48:01.897Z",
+  "company_id": "apex",
+  "wall_seconds": 39.7,
+  "transcript_lines": 8,
+  "credits_spent": 9,
+  "credits_per_minute": 14,
+  "est_full_negotiation_3min": 41,
+  "est_three_call_run": 122,
+  "balance_after": 2517,
+  "limit": 131000,
+  "outcome": "decline",
+  "final_total": 1705,
+  "fees_found": 4
+}
