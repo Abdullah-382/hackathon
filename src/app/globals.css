@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-paper text-ink font-sans;
+  }
+
+  /* Tabular numerals everywhere a price appears — columns of money must align. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+}
+
+@layer components {
+  /* A red signal always carries a second, non-colour cue. A red-only design is
+     invisible to a colour-blind judge. */
+  .cite {
+    @apply text-accent underline decoration-accent/40 underline-offset-2 cursor-pointer;
+  }
+
+  .rule-t {
+    @apply border-t border-rule;
+  }
+}
+
+@layer utilities {
+  .draw-in {
+    animation: draw 1200ms ease-out forwards;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: var(--dash, 1200);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* Charts must land in their FINAL state, not their initial one. */
+  .draw-in {
+    stroke-dashoffset: 0 !important;
+    animation: none !important;
+  }
+}

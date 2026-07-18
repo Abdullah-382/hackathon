@@ -75,3 +75,26 @@ export function movementPct(q: Quote): number | null {
   if (q.opening_total === null || q.final_total === null || q.opening_total === 0) return null;
   return ((q.final_total - q.opening_total) / q.opening_total) * 100;
 }
+
+/**
+ * Movements where the number went DOWN — the only ones that are concessions.
+ *
+ * The negotiator sometimes records an upward revision when it consolidates a base rate
+ * into an all-in total (Apex: 1705 → 2100 once packing materials were included). That is
+ * a clarification, not a win, and counting it as negotiation movement would overstate
+ * what the agent achieved. We only ever claim credit for a price going down.
+ */
+export function concessions(q: Quote): Movement[] {
+  return q.movements.filter((m) => m.to < m.from);
+}
+
+export function conceded(q: Quote): boolean {
+  return concessions(q).length > 0;
+}
+
+/** Total dollars won on this call, or 0 if the counterparty held. */
+export function amountConceded(q: Quote): number {
+  const wins = concessions(q);
+  if (wins.length === 0) return 0;
+  return wins[0].from - wins[wins.length - 1].to;
+}
