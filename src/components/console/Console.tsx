@@ -7,7 +7,16 @@ import { Ledger, type LedgerMarker } from './Ledger';
 import { TranscriptRail } from './TranscriptRail';
 import { Stage } from './Stage';
 import { OtherCall } from './OtherCall';
-import type { Story } from '@/lib/report/story';
+import { castFor } from '@/components/characters';
+import type { Story, StoryCall } from '@/lib/report/story';
+
+/** "Dana is the persona we wrote for Redline's agent" — honesty as a character card. */
+function castLine(call: StoryCall): string {
+  const member = castFor(call.companyId);
+  return member
+    ? `${member.person} is the persona we wrote for ${call.companyName}'s agent`
+    : `${call.companyName} is an AI counterparty we built`;
+}
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -39,28 +48,43 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
   const soundAvailable = Boolean(hero?.audioUrl);
   const soundLive = soundAvailable && !muted;
 
-  /** Lazily attach the source inside the gesture, then play from `startAt`. */
+  /**
+   * Lazily attach the source inside the gesture, then play from `startAt`.
+   *
+   * THE BUG THIS REPLACES: with `preload="none"`, assigning `el.src` does NOT begin
+   * loading — so waiting for `loadedmetadata` without calling `el.load()` waits forever,
+   * and clicking play did literally nothing. `el.load()` after setting src is mandatory;
+   * `play()` is also called immediately (it implicitly loads), and the seek is applied
+   * the moment metadata exists.
+   */
   const playWithSound = useCallback(
     (startAt: number) => {
       const el = audio.current;
       if (!el || !hero?.audioUrl) return false;
       setAudioErr(null);
 
-      if (!el.src) el.src = hero.audioUrl;
+      if (!el.src) {
+        el.src = hero.audioUrl;
+        el.load();
+      }
 
-      const go = () => {
-        el.currentTime = startAt;
-        el.play().then(
-          () => setPlaying(true),
-          () => {
-            setAudioErr('Playback was blocked — press play once more.');
-            setPlaying(false);
-          },
-        );
+      const seekWhenReady = () => {
+        if (Math.abs(el.currentTime - startAt) > 0.3) el.currentTime = startAt;
       };
+      if (el.readyState >= 1) seekWhenReady();
+      else el.addEventListener('loadedmetadata', seekWhenReady, { once: true });
 
-      if (el.readyState >= 1) go();
-      else el.addEventListener('loadedmetadata', go, { once: true });
+      el.play().then(
+        () => setPlaying(true),
+        (err) => {
+          setAudioErr(
+            err?.name === 'NotAllowedError'
+              ? 'The browser blocked audio — press play once more.'
+              : 'Could not load the recording. The silent replay below still works.',
+          );
+          setPlaying(false);
+        },
+      );
       return true;
     },
     [hero],
@@ -155,26 +179,34 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
 
         <div className="grid gap-8 py-6 lg:grid-cols-[1fr_300px]">
           <section>
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <h1 className="font-serif text-[30px] leading-tight tracking-tight">
-                  {hero.companyName}
-                </h1>
-                <p className="mt-1 max-w-[46ch] font-sans text-xs leading-relaxed text-ink">
-                  An AI counterparty we built · hidden floor {money(hero.hiddenFloor)} ·{' '}
-                  <span className="text-accent">it never told our agent that</span>
-                </p>
-              </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h1 className="font-serif text-2xl leading-tight tracking-tight sm:text-[28px]">
+                Our AI talked {hero.companyName} down{' '}
+                {hero.opening !== null && hero.final !== null && hero.opening > hero.final ? (
+                  <span className="text-accent tnum">{money(hero.opening - hero.final)}</span>
+                ) : (
+                  'to a binding price'
+                )}
+                . Watch it happen.
+              </h1>
               {hero.opening !== null && hero.final !== null && (
-                <p className="font-mono text-[40px] leading-none tnum sm:text-[52px]">
-                  <span className="text-faint line-through decoration-accent decoration-2">
-                    {money(hero.opening)}
-                  </span>
-                  <span className="mx-2 text-faint">→</span>
-                  <span>{money(hero.final)}</span>
+                <p className="font-mono text-xl tnum text-muted">
+                  <span className="line-through decoration-accent">{money(hero.opening)}</span>
+                  <span className="mx-1.5">→</span>
+                  <span className="text-ink">{money(hero.final)}</span>
                 </p>
               )}
             </div>
+
+            {/* the art is the interface */}
+            <div className="mt-4">
+              <Stage call={hero} currentTime={time} playing={playing} onPlay={togglePlay} />
+            </div>
+            <p className="mt-2 font-sans text-[11px] leading-relaxed text-muted">
+              {castLine(hero)} · hidden floor {money(hero.hiddenFloor)}{' '}
+              <span className="text-accent">— it never told our agent that</span> · both
+              voices are AI · this is their real recording
+            </p>
 
             {story.ablation && (
               <div className="mt-5 border border-rule px-4 py-3">
@@ -192,11 +224,6 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
                 </p>
               </div>
             )}
-
-            {/* the call as theater — and the one unmissable play button */}
-            <div className="mt-6">
-              <Stage call={hero} currentTime={time} playing={playing} onPlay={togglePlay} />
-            </div>
 
             <div className="mt-6">
               <Ledger

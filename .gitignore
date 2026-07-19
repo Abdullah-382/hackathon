@@ -25,3 +25,4 @@ build/
 server.log
 server.err
 run-*.log
+shots/
