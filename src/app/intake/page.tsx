@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useEstimator } from '@/components/intake/useEstimator';
 import { SpecCard } from '@/components/intake/SpecCard';
+import { DocUpload } from '@/components/intake/DocUpload';
 
 const REQUIRED = ['origin', 'destination', 'bedrooms', 'date'];
 
@@ -19,6 +20,7 @@ export default function IntakePage() {
   const est = useEstimator(jobId);
   const [draft, setDraft] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [docWarnings, setDocWarnings] = useState<string[]>([]);
 
   const missing = REQUIRED.filter((f) => {
     const v = est.spec[f as keyof typeof est.spec];
@@ -132,8 +134,31 @@ export default function IntakePage() {
           </section>
 
           {/* live spec */}
-          <aside>
+          <aside className="space-y-4">
             <SpecCard spec={est.spec} justLanded={est.justLanded} required={REQUIRED} />
+
+            {/* The second intake path, alongside the first rather than behind it. */}
+            <DocUpload
+              onParsed={(patch, summary, warnings) => {
+                est.applyDocument(patch, summary);
+                if (warnings.length) setDocWarnings(warnings);
+              }}
+            />
+
+            {docWarnings.length > 0 && (
+              <div className="border-l-2 border-accent py-2 pl-3">
+                <p className="font-sans text-[10px] uppercase tracking-wider text-accent">
+                  Check these before confirming
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {docWarnings.map((w, i) => (
+                    <li key={i} className="font-sans text-xs leading-relaxed text-muted">
+                      {w}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <button
               type="button"

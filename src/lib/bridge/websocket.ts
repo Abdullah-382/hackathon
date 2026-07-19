@@ -9,6 +9,7 @@
 
 import { ElevenLabsLeg } from './leg';
 import { TurnReferee, type Side } from './referee';
+import { registerSession, unregisterSession } from './sessions';
 import { blankQuote, type CallTransport, type CallContext, type CallEvent } from './transport';
 import { handleToolCall, type LedgerContext } from '@/lib/quotes/honesty';
 import { loadVertical } from '@/lib/config/loader';
@@ -195,10 +196,20 @@ export class WebSocketTransport implements CallTransport {
     await negotiator.connect();
     referee.start();
 
+    // Expose the live negotiator leg so a judge can steer this call while it is happening
+    // — the only unfakeable proof that the negotiation is real rather than an animation.
+    registerSession({
+      runId: ctx.run_id,
+      companyId: ctx.counterparty.company_id,
+      negotiator,
+      startedAt: t0,
+    });
+
     onEvent({ type: 'status', at_s: elapsed(), text: 'on_air' });
 
     await done;
 
+    unregisterSession(ctx.run_id, ctx.counterparty.company_id);
     clearInterval(silencePump);
     referee.stop();
     negotiator.close();

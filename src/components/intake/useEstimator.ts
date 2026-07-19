@@ -197,6 +197,36 @@ export function useEstimator(jobId: string) {
     conversation.sendUserActivity?.();
   }, [conversation]);
 
+  /**
+   * Folds a parsed document into the same spec the interview is filling, then tells the
+   * agent what arrived.
+   *
+   * Uses `sendContextualUpdate` rather than `sendUserMessage` deliberately: a contextual
+   * update gives the agent the information without forcing an immediate reply, so it
+   * folds the document into its next natural turn instead of interrupting the customer
+   * mid-sentence to announce it.
+   */
+  const applyDocument = useCallback(
+    (patch: Record<string, unknown>, summary: string) => {
+      applyPatch(patch, 'document');
+
+      const fields = Object.keys(patch);
+      if (fields.length === 0) return;
+
+      try {
+        conversation.sendContextualUpdate?.(
+          `The customer uploaded a document. It states: ${summary} ` +
+            `Fields read from it: ${fields.join(', ')}. ` +
+            `Acknowledge briefly what you now have, then ask only about what is still missing. ` +
+            `Do not re-ask anything the document already answered.`,
+        );
+      } catch {
+        // Non-fatal — the spec card is already updated either way.
+      }
+    },
+    [applyPatch, conversation],
+  );
+
   return {
     spec,
     setSpec,
@@ -212,5 +242,6 @@ export function useEstimator(jobId: string) {
     sendText,
     typing,
     applyPatch,
+    applyDocument,
   };
 }
