@@ -109,22 +109,46 @@ export function HearTheMoment({ runId }: { runId: string }) {
     if (!el || !moment?.audioUrl) return;
 
     const start = Math.max(0, moment.atS - PRE_ROLL_S);
+
+    /**
+     * The auto-stop applies to the FIRST, automatic playback only.
+     *
+     * An earlier version kept the handler armed forever, so pressing play to hear the
+     * rest of the call fought the listener — it paused itself every few seconds and the
+     * only way to hear the whole thing was to download the file. Once the listener takes
+     * control, the clip is theirs.
+     */
+    let citationPlayback = true;
+    const releaseControl = () => {
+      citationPlayback = false;
+    };
+
     const onLoaded = () => {
       el.currentTime = start;
       void el.play().catch(() => undefined);
     };
     const onTime = () => {
-      if (el.currentTime >= moment.atS + TAIL_S) el.pause();
+      if (citationPlayback && el.currentTime >= moment.atS + TAIL_S) {
+        el.pause();
+        citationPlayback = false; // one stop, then hands off
+      }
     };
 
     el.addEventListener('loadedmetadata', onLoaded);
     el.addEventListener('timeupdate', onTime);
+    // Any deliberate interaction hands control over permanently.
+    el.addEventListener('seeking', releaseControl);
+    el.addEventListener('play', () => {
+      if (el.currentTime > moment.atS + TAIL_S - 0.1) releaseControl();
+    });
+
     el.src = moment.audioUrl;
     el.load();
 
     return () => {
       el.removeEventListener('loadedmetadata', onLoaded);
       el.removeEventListener('timeupdate', onTime);
+      el.removeEventListener('seeking', releaseControl);
       el.pause();
     };
   }, [moment]);

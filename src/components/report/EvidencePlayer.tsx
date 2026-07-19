@@ -38,6 +38,17 @@ export function EvidencePlayer({ citation }: { citation: Citation | null }) {
     setError(null);
     const start = Math.max(0, citation.atS - PRE_ROLL_S);
 
+    /**
+     * The hard-stop is for the FIRST automatic playback only, so a citation stays a
+     * citation. The moment the listener seeks or presses play themselves, the clip is
+     * theirs and we stop interfering — an earlier version paused them every few seconds
+     * and the only way to hear a full call was to download the WAV.
+     */
+    let citationPlayback = true;
+    const releaseControl = () => {
+      citationPlayback = false;
+    };
+
     const onLoaded = () => {
       el.currentTime = start;
       void el.play().then(
@@ -46,23 +57,30 @@ export function EvidencePlayer({ citation }: { citation: Citation | null }) {
       );
     };
 
-    // Hard-stop shortly after the cited moment so a citation stays a citation rather
-    // than turning into the rest of the call.
     const onTime = () => {
-      if (el.currentTime >= citation.atS + TAIL_S) {
+      if (citationPlayback && el.currentTime >= citation.atS + TAIL_S) {
         el.pause();
+        citationPlayback = false;
         setPlaying(false);
       }
     };
 
     el.addEventListener('loadedmetadata', onLoaded);
     el.addEventListener('timeupdate', onTime);
+    el.addEventListener('seeking', releaseControl);
+    el.addEventListener('pause', () => setPlaying(false));
+    el.addEventListener('play', () => {
+      setPlaying(true);
+      if (el.currentTime > citation.atS + TAIL_S - 0.1) releaseControl();
+    });
+
     el.src = citation.audioUrl;
     el.load();
 
     return () => {
       el.removeEventListener('loadedmetadata', onLoaded);
       el.removeEventListener('timeupdate', onTime);
+      el.removeEventListener('seeking', releaseControl);
       el.pause();
     };
   }, [citation]);
