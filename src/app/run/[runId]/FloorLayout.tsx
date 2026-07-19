@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createBrowserClient } from '@/lib/supabase/browser';
 import { InterjectInput } from '@/components/floor/InterjectInput';
+import { ListenLive } from '@/components/audio/ListenLive';
 import { SIMULATED_TAG } from '@/components/common/constants';
 import type { CallState, Run, TranscriptLine } from '@/lib/types/run';
 
@@ -121,7 +122,13 @@ export function FloorLayout({ runId, initialRun }: { runId: string; initialRun: 
             ))}
           </div>
 
-          {live && <div className="mt-6"><InterjectInput runId={runId} /></div>}
+          {live && (
+            <div className="mt-6 space-y-6">
+              {/* The negotiation is audible AS IT HAPPENS, not only once it is recorded. */}
+              <ListenLive runId={runId} live={live} />
+              <InterjectInput runId={runId} />
+            </div>
+          )}
         </section>
 
         <aside className="space-y-3">

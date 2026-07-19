@@ -11,6 +11,7 @@ import { ElevenLabsLeg } from './leg';
 import { TurnReferee, type Side } from './referee';
 import { registerSession, unregisterSession } from './sessions';
 import { CallRecorder, uploadRecording } from './recorder';
+import { publishFrame } from './broadcast';
 import { blankQuote, type CallTransport, type CallContext, type CallEvent } from './transport';
 import { handleToolCall, type LedgerContext } from '@/lib/quotes/honesty';
 import { loadVertical } from '@/lib/config/loader';
@@ -102,6 +103,9 @@ export class WebSocketTransport implements CallTransport {
         // Capture before relaying — the bridge already has the audio in hand, so a
         // recording costs one buffer append rather than a second stream.
         recorder.add(from, chunk);
+        // Fan out to any browser listening to this run, so the negotiation is audible
+        // AS IT HAPPENS rather than only once the recording is written.
+        publishFrame(ctx.run_id, { side: from, audio: chunk, at_s: elapsed() });
         this.opts.onAudio?.(from, chunk);
         legs[to].sendAudio(chunk);
       });

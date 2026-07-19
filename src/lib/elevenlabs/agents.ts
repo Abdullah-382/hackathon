@@ -45,14 +45,37 @@ function promptBlock({ prompt, toolIds = [], temperature = 0.3 }: PromptOpts) {
   };
 }
 
+/**
+ * TTS settings.
+ *
+ * We originally shipped `eleven_turbo_v2` with `optimize_streaming_latency: 3`, chasing
+ * the latency the brief grades. The result sounded robotic, which undermines the one
+ * thing this product is selling — that a company on the other end takes the call
+ * seriously. A stilted voice reads as a bot and gets hung up on.
+ *
+ * `eleven_v3` is the most natural model but it is GATED on this account — the API rejects
+ * it with `expressive_tts_not_allowed` on the Creator tier. `eleven_multilingual_v2` is
+ * the best model actually available here and is a large step up from turbo. Measured burn
+ * is only ~2,200 credits per three-call run, so its higher multiplier is affordable.
+ *
+ * Latency is recovered where it actually mattered — `optimize_streaming_latency: 1` plus
+ * the asymmetric turn timeouts — rather than by degrading the voice.
+ *
+ * Override with ELEVENLABS_TTS_MODEL if the account is ever upgraded to allow v3.
+ */
+export const TTS_MODEL = process.env.ELEVENLABS_TTS_MODEL ?? 'eleven_multilingual_v2';
+
 function ttsBlock(voiceId: string) {
   return {
-    model_id: 'eleven_turbo_v2',
+    model_id: TTS_MODEL,
     voice_id: voiceId,
     agent_output_audio_format: AUDIO_FORMAT,
-    optimize_streaming_latency: 3,
-    stability: 0.5,
-    similarity_boost: 0.8,
+    // 3 trades audible quality for a few ms. 1 keeps the voice human.
+    optimize_streaming_latency: 1,
+    // Lower stability = more prosodic variation. A dispatcher on a job site does not
+    // speak in a monotone.
+    stability: 0.35,
+    similarity_boost: 0.75,
     speed: 1,
   };
 }

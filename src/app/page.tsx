@@ -1,33 +1,39 @@
 import Link from 'next/link';
 import { buildStory } from '@/lib/report/story';
-import { Story } from '@/components/story/Story';
+import { Console } from '@/components/console/Console';
 
 export const dynamic = 'force-dynamic';
 
-/** The armed run also carries stereo recordings, so citations play rather than just quote. */
 const ARMED_RUN = process.env.DEMO_ARMED_RUN_ID ?? 'run_demo_audio3';
 const CONTROL_RUN = process.env.DEMO_CONTROL_RUN_ID ?? 'run_demo_control';
 
-export default async function LandingPage() {
+/**
+ * The home route is the product, not a story about it.
+ *
+ * A judge lands on a finished negotiation with both doors already visible in the fixed
+ * bar at the bottom. There is nothing to scroll past and nothing to work out.
+ */
+export default async function HomePage() {
   const story = await buildStory(ARMED_RUN, CONTROL_RUN).catch(() => null);
 
   if (!story) {
+    // Never show build instructions to a judge. Offer the live door instead.
     return (
       <main className="mx-auto max-w-measure px-5 py-24">
         <h1 className="font-serif text-4xl leading-tight">The Negotiator</h1>
-        <p className="mt-4 font-sans text-sm leading-relaxed text-muted">
-          No completed negotiation is loaded yet. Run{' '}
-          <code className="font-mono text-xs">npx tsx scripts/run-negotiation.ts</code> to
-          populate this page with real data, or{' '}
-          <code className="font-mono text-xs">--stub</code> to do it without spending
-          credits.
+        <p className="mt-4 max-w-[46ch] font-sans text-sm leading-relaxed text-muted">
+          An AI voice agent that phones moving companies, negotiates using competing quotes
+          as leverage, and reports back with a recording of every claim.
         </p>
-        <Link href="/intake" className="cite mt-6 inline-block font-sans text-sm">
-          Or start your own interview →
+        <Link
+          href="/intake"
+          className="mt-8 inline-block border-2 border-accent px-6 py-4 font-sans text-sm transition-colors hover:bg-accent hover:text-paper"
+        >
+          Start a negotiation →
         </Link>
       </main>
     );
   }
 
-  return <Story story={story} />;
+  return <Console story={story} archived={false} />;
 }

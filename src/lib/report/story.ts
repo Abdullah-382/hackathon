@@ -12,6 +12,7 @@ import { getQuotesForRun, getTranscript, getJobSpec, getRun } from '@/lib/quotes
 import { loadAllCounterparties, loadVertical, type CounterpartyFile } from '@/lib/config/loader';
 import { benchmarkFor } from '@/lib/quotes/benchmarks';
 import { concessions, allInTotal, type Quote, type Movement } from '@/lib/types/quote';
+import { peaksFor, type Peaks } from './peaks';
 import type { JobSpec } from '@/lib/types/job-spec';
 
 export interface StoryTurn {
@@ -34,6 +35,8 @@ export interface StoryCall {
   binding: boolean;
   outcome: string | null;
   audioUrl: string | null;
+  /** Precomputed server-side so the browser never downloads a WAV just to draw a picture. */
+  peaks: Peaks | null;
   hiddenFloor: number;
   leftOnTable: number;
   turns: StoryTurn[];
@@ -64,6 +67,7 @@ function buildCall(
   q: Quote,
   cp: CounterpartyFile,
   lines: StoryTurn[],
+  peaks: Peaks | null,
 ): StoryCall {
   const wins = concessions(q);
   const biggest = wins.length
@@ -97,6 +101,7 @@ function buildCall(
     binding: q.binding,
     outcome: q.outcome,
     audioUrl: q.audio_url,
+    peaks,
     hiddenFloor: cp.hidden_reservation_price,
     leftOnTable:
       q.final_total !== null && q.final_total > cp.hidden_reservation_price
@@ -133,15 +138,20 @@ export async function buildStory(
   // Calls appear in the order they were placed — earlier calls become later leverage,
   // so the sequence IS the argument.
   const order = ['apex', 'harbor', 'redline'];
-  const calls = quotes
-    .map((q) => {
-      const cp = counterparties.find((c) => c.company_id === q.company_id);
-      if (!cp) return null;
-      const lines = allLines
-        .filter((l) => l.company_id === q.company_id)
-        .map((l) => ({ speaker: l.speaker, text: l.text, at_s: l.at_s }));
-      return buildCall(q, cp, lines);
-    })
+  // Peaks are fetched in parallel; a missing recording degrades to a transcript-only
+  // call rather than failing the page.
+  const calls = (
+    await Promise.all(
+      quotes.map(async (q) => {
+        const cp = counterparties.find((c) => c.company_id === q.company_id);
+        if (!cp) return null;
+        const lines = allLines
+          .filter((l) => l.company_id === q.company_id)
+          .map((l) => ({ speaker: l.speaker, text: l.text, at_s: l.at_s }));
+        return buildCall(q, cp, lines, await peaksFor(q.audio_url));
+      }),
+    )
+  )
     .filter((c): c is StoryCall => c !== null)
     .sort((a, b) => order.indexOf(a.companyId) - order.indexOf(b.companyId));
 
