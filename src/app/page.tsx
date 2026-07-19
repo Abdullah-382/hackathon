@@ -4,7 +4,7 @@ import { Console } from '@/components/console/Console';
 
 export const dynamic = 'force-dynamic';
 
-const ARMED_RUN = process.env.DEMO_ARMED_RUN_ID ?? 'run_demo_audio8';
+const ARMED_RUN = process.env.DEMO_ARMED_RUN_ID ?? 'run_demo_audio9';
 const CONTROL_RUN = process.env.DEMO_CONTROL_RUN_ID ?? 'run_demo_control';
 
 /**

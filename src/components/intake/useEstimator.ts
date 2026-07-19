@@ -26,6 +26,7 @@ export function useEstimator(jobId: string) {
   const [state, setState] = useState<AgentState>('connecting');
   const [notice, setNotice] = useState<string | null>(null);
   const [toolFired, setToolFired] = useState(false);
+  const [micStream, setMicStream] = useState<MediaStream | null>(null);
 
   const justLanded = useRef<Set<string>>(new Set());
   const [landedTick, setLandedTick] = useState(0);
@@ -138,8 +139,9 @@ export function useEstimator(jobId: string) {
           setNotice(mic.message);
           setLane('text');
           which = 'text';
-        } else if (ctx) {
-          cleanupMic.current = watchForSilentMic(mic.stream, ctx, (m) => setNotice(m));
+        } else {
+          setMicStream(mic.stream);
+          if (ctx) cleanupMic.current = watchForSilentMic(mic.stream, ctx, (m) => setNotice(m));
         }
       }
 
@@ -179,9 +181,11 @@ export function useEstimator(jobId: string) {
   const stop = useCallback(async () => {
     cleanupMic.current?.();
     cleanupMic.current = null;
+    micStream?.getTracks().forEach((t) => t.stop());
+    setMicStream(null);
     await conversation.endSession().catch(() => undefined);
     setLane('idle');
-  }, [conversation]);
+  }, [conversation, micStream]);
 
   const sendText = useCallback(
     (text: string) => {
@@ -230,6 +234,7 @@ export function useEstimator(jobId: string) {
   return {
     spec,
     setSpec,
+    micStream,
     turns,
     lane,
     state,

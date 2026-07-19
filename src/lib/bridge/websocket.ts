@@ -10,7 +10,7 @@
 import { ElevenLabsLeg } from './leg';
 import { TurnReferee, type Side } from './referee';
 import { registerSession, unregisterSession } from './sessions';
-import { CallRecorder, uploadRecording } from './recorder';
+import { CallRecorder, uploadRecording, uploadTape } from './recorder';
 import { publishFrame } from './broadcast';
 import { blankQuote, type CallTransport, type CallContext, type CallEvent } from './transport';
 import { handleToolCall, type LedgerContext } from '@/lib/quotes/honesty';
@@ -95,6 +95,8 @@ export class WebSocketTransport implements CallTransport {
      */
     const lastRelayAt: Record<Side, number> = { negotiator: 0, counterparty: 0 };
     const recorder = new CallRecorder();
+    /** The exact frames a live listener hears — archived playback replays these. */
+    const tape: Array<{ side: Side; audio: string; at_s: number }> = [];
 
     const wire = (from: Side, to: Side) => {
       legs[from].on('audio', (chunk) => {
@@ -103,6 +105,7 @@ export class WebSocketTransport implements CallTransport {
         // Capture before relaying — the bridge already has the audio in hand, so a
         // recording costs one buffer append rather than a second stream.
         recorder.add(from, chunk);
+        tape.push({ side: from, audio: chunk, at_s: elapsed() });
         // Fan out to any browser listening to this run, so the negotiation is audible
         // AS IT HAPPENS rather than only once the recording is written.
         publishFrame(ctx.run_id, { side: from, audio: chunk, at_s: elapsed() });
@@ -234,6 +237,8 @@ export class WebSocketTransport implements CallTransport {
         recorder.toWav(),
       );
       quote.audio_url = url;
+      // The tape sits beside the WAV at a derivable path — no schema change needed.
+      await uploadTape(ctx.run_id, ctx.counterparty.company_id, tape);
       onEvent({
         type: 'status',
         at_s: elapsed(),

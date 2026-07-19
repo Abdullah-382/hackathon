@@ -9,6 +9,7 @@ import { Stage } from './Stage';
 import { OtherCall } from './OtherCall';
 import { TechStrip } from './TechStrip';
 import { castFor } from '@/components/characters';
+import { useTapePlayer } from '@/components/audio/useTapePlayer';
 import type { Story, StoryCall } from '@/lib/report/story';
 
 /** "Dana is the persona we wrote for Redline's agent" — honesty as a character card. */
@@ -45,9 +46,23 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
   const [muted, setMuted] = useState(false);
   const [audioErr, setAudioErr] = useState<string | null>(null);
 
-  const duration = hero?.peaks?.dur ?? 0;
+  /**
+   * Playback preference order: tape > WAV > silent sweep.
+   *
+   * The tape is the exact frame sequence a live listener heard, replayed through the
+   * same engine as the live listen-in — which is the version Paul described as "quite
+   * good", against the reconstructed WAV's chewing. The WAV remains the fallback for
+   * runs recorded before tapes existed, and the downloadable evidence artifact always.
+   */
+  const tapeUrl = hero?.audioUrl ? hero.audioUrl.replace(/\.wav$/, '.tape.json') : null;
+  const tape = useTapePlayer(tapeUrl);
+
+  const duration = tape.ready && tape.duration > 0 ? tape.duration : (hero?.peaks?.dur ?? 0);
   const soundAvailable = Boolean(hero?.audioUrl);
   const soundLive = soundAvailable && !muted;
+
+  const shownTime = tape.playing || tape.ready ? tape.time : time;
+  const shownPlaying = tape.available && tape.ready ? tape.playing : playing;
 
   /**
    * Lazily attach the source inside the gesture, then play from `startAt`.
@@ -93,6 +108,10 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
 
   const seek = useCallback(
     (s: number) => {
+      if (tape.available) {
+        void tape.seek(s);
+        return;
+      }
       setTime(s);
       if (soundLive) {
         playWithSound(s);
@@ -100,10 +119,15 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
         setPlaying(true); // silent sweep still shows the moment on the ledger
       }
     },
-    [soundLive, playWithSound],
+    [tape, soundLive, playWithSound],
   );
 
   const togglePlay = useCallback(() => {
+    if (tape.available) {
+      if (tape.playing) tape.pause();
+      else void tape.play();
+      return;
+    }
     const el = audio.current;
     if (playing) {
       el?.pause();
@@ -114,9 +138,14 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
     setTime(from);
     if (soundLive && playWithSound(from)) return;
     setPlaying(true); // no recording or muted: the playhead still tells the story
-  }, [playing, time, duration, soundLive, playWithSound]);
+  }, [tape, playing, time, duration, soundLive, playWithSound]);
 
   const toggleMute = useCallback(() => {
+    if (tape.available) {
+      tape.setMuted(!tape.muted);
+      setMuted(!tape.muted);
+      return;
+    }
     const el = audio.current;
     if (!muted) {
       el?.pause(); // the silent rAF clock takes over below
@@ -125,7 +154,7 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
       setMuted(false);
       if (playing) playWithSound(time);
     }
-  }, [muted, playing, time, playWithSound]);
+  }, [tape, muted, playing, time, playWithSound]);
 
   /** Silent playhead — only when the audio element is not the clock. */
   useEffect(() => {
@@ -201,7 +230,7 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
 
             {/* the art is the interface */}
             <div className="mt-4">
-              <Stage call={hero} currentTime={time} playing={playing} onPlay={togglePlay} />
+              <Stage call={hero} currentTime={shownTime} playing={shownPlaying} onPlay={togglePlay} />
             </div>
             <p className="mt-2 font-sans text-[11px] leading-relaxed text-muted">
               {castLine(hero)} · hidden floor {money(hero.hiddenFloor)}{' '}
@@ -230,7 +259,7 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
               <Ledger
                 peaks={hero.peaks}
                 markers={markers}
-                currentTime={time}
+                currentTime={shownTime}
                 duration={duration}
                 onSeek={seek}
               />
@@ -242,7 +271,7 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
                 onClick={togglePlay}
                 className="border border-ink px-3 py-1.5 font-sans text-xs hover:bg-ink hover:text-paper"
               >
-                {playing ? '❚❚ pause' : '▶ play'}
+                {shownPlaying ? '❚❚ pause' : '▶ play'}
               </button>
               {soundAvailable && (
                 <button
@@ -254,7 +283,7 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
                 </button>
               )}
               <span className="font-mono text-xs tnum text-muted">
-                {clock(time)} / {clock(duration)}
+                {clock(shownTime)} / {clock(duration)}
               </span>
               <span className="font-sans text-[10px] text-faint">
                 {muted || !soundAvailable
@@ -272,7 +301,7 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
               onEnded={() => setPlaying(false)}
             />
 
-            <TranscriptRail turns={hero.turns} currentTime={time} onSeek={seek} />
+            <TranscriptRail turns={hero.turns} currentTime={shownTime} onSeek={seek} />
           </section>
 
           <aside className="space-y-4">
@@ -298,7 +327,7 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
         <TechStrip runId={story.runId} />
       </div>
 
-      <DoorBar stats={story.totals} onPlay={togglePlay} playing={playing} />
+      <DoorBar stats={story.totals} onPlay={togglePlay} playing={shownPlaying} />
     </>
   );
 }

@@ -74,7 +74,7 @@ export function DoorBar({
           <span className="text-rule">·</span>
           {/* The conversational door — a judge who wants to actually TALK to it. */}
           <a href="/intake" className="cite normal-case tracking-normal">
-            talk to the agent yourself — voice or text →
+            ☎ call the agent yourself — a real voice call, or type →
           </a>
         </div>
 

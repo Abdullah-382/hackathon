@@ -174,6 +174,40 @@ function wavHeader(dataBytes: number): Buffer {
 }
 
 /**
+ * Uploads the TAPE — the exact frame sequence a live listener heard, with per-frame
+ * timestamps.
+ *
+ * This exists because reconstructing a WAV timeline from segments is heuristic, and the
+ * heuristics are audible: Paul described the archived playback as chewing and skipping
+ * words while the live listen-in sounded right. The tape replays through the same
+ * scheduling engine as the live stream, so archived playback IS the live experience.
+ * The WAV remains as the downloadable evidence artifact.
+ */
+export async function uploadTape(
+  runId: string,
+  companyId: string,
+  frames: Array<{ side: string; audio: string; at_s: number }>,
+): Promise<string | null> {
+  try {
+    const { db } = await import('@/lib/quotes/store');
+    const path = `${runId}/${companyId}.tape.json`;
+    const body = JSON.stringify({ v: 1, rate: 16000, frames });
+
+    const { error } = await db()
+      .storage.from('recordings')
+      .upload(path, Buffer.from(body), { contentType: 'application/json', upsert: true });
+    if (error) {
+      console.error(`[recorder] tape upload failed for ${path}:`, error.message);
+      return null;
+    }
+    return db().storage.from('recordings').getPublicUrl(path).data.publicUrl;
+  } catch (err) {
+    console.error('[recorder] tape upload threw:', err);
+    return null;
+  }
+}
+
+/**
  * Uploads to the public `recordings` bucket and returns the playable URL.
  *
  * Never throws: a failed upload must not fail a negotiation that otherwise succeeded. The

@@ -3,9 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { useEstimator } from '@/components/intake/useEstimator';
 import { SpecCard } from '@/components/intake/SpecCard';
 import { DocUpload } from '@/components/intake/DocUpload';
+import { AgentPortrait } from '@/components/characters';
+import { LiveWaveform } from '@/components/audio/LiveWaveform';
 
 const REQUIRED = ['origin', 'destination', 'bedrooms', 'date'];
 
@@ -22,6 +25,13 @@ export default function IntakePage() {
   const [draft, setDraft] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [docWarnings, setDocWarnings] = useState<string[]>([]);
+  const [frame, setFrame] = useState(false);
+
+  useEffect(() => {
+    if (est.lane !== 'voice' || est.state !== 'speaking') return;
+    const t = setInterval(() => setFrame((f) => !f), 180);
+    return () => clearInterval(t);
+  }, [est.lane, est.state]);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const router = useRouter();
@@ -70,12 +80,12 @@ export default function IntakePage() {
       </Link>
 
       <h1 className="mt-6 font-serif text-4xl leading-tight tracking-tight">
-        Tell the estimator about your move.
+        Call the estimator.
       </h1>
       <p className="mt-3 max-w-measure font-serif text-lg italic leading-relaxed text-muted">
-        It asks what a professional estimator would ask, then hands the answers to a
-        negotiator that calls movers and makes them bid against each other. Speak or type —
-        the same agent, the same questions, the same result.
+        A real voice call — it talks, you talk back, it interrupts and gets interrupted,
+        and the job spec fills itself as you speak. Then a negotiator calls movers and
+        makes them bid against each other. No microphone? Type — same agent, same result.
       </p>
 
       {est.lane === 'idle' && (
@@ -83,9 +93,15 @@ export default function IntakePage() {
           <button
             type="button"
             onClick={() => est.start('voice')}
-            className="border-2 border-accent px-6 py-3 font-sans text-sm transition-colors hover:bg-accent hover:text-paper"
+            className="flex items-center gap-3 border-2 border-accent bg-accent px-6 py-3 font-sans text-sm text-paper transition-opacity hover:opacity-90"
           >
-            🎙 Speak <span className="opacity-60">(needs a microphone)</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-paper text-lg">
+              ☎
+            </span>
+            <span className="text-left">
+              <span className="block text-[15px]">Start the call</span>
+              <span className="block text-[11px] opacity-80">speak with the agent, live</span>
+            </span>
           </button>
           {/* Co-equal, offered BEFORE any permission prompt — never a post-denial fallback. */}
           <button
@@ -108,21 +124,47 @@ export default function IntakePage() {
         <div className="mt-8 grid gap-8 md:grid-cols-[1fr_320px]">
           {/* conversation */}
           <section>
-            <div className="flex items-center gap-3 border-b border-rule pb-2">
-              <span
-                className={`inline-block h-2 w-2 rounded-full ${est.state === 'speaking' ? 'bg-accent' : 'bg-muted'}`}
-              />
-              <span className="font-sans text-[10px] uppercase tracking-[0.18em] text-faint">
-                {est.lane === 'voice' ? STATE_COPY[est.state] : 'text session'}
-              </span>
-              <button
-                type="button"
-                onClick={() => void est.stop()}
-                className="ml-auto font-sans text-xs text-muted underline"
-              >
-                end
-              </button>
-            </div>
+            {est.lane === 'voice' ? (
+              <div className="border-2 border-ink bg-surface/70 px-4 py-3">
+                <div className="flex items-center gap-4">
+                  <div className="w-[64px] shrink-0">
+                    <AgentPortrait talking={est.state === 'speaking'} frame={frame} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-sans text-[10px] uppercase tracking-[0.18em] text-accent">
+                      ● on a call · {STATE_COPY[est.state]}
+                    </p>
+                    {/* Driven by the REAL mic signal — a flat line means it cannot hear you. */}
+                    <LiveWaveform
+                      stream={est.micStream}
+                      speaker={est.state === 'speaking' ? 'agent' : 'you'}
+                      height={40}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void est.stop()}
+                    className="shrink-0 border-2 border-accent px-3 py-2 font-sans text-xs text-accent hover:bg-accent hover:text-paper"
+                  >
+                    hang up
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 border-b border-rule pb-2">
+                <span className="inline-block h-2 w-2 rounded-full bg-muted" />
+                <span className="font-sans text-[10px] uppercase tracking-[0.18em] text-faint">
+                  text session
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void est.stop()}
+                  className="ml-auto font-sans text-xs text-muted underline"
+                >
+                  end
+                </button>
+              </div>
+            )}
 
             <div className="mt-4 max-h-[380px] space-y-4 overflow-y-auto pr-2">
               {est.turns.length === 0 && (
