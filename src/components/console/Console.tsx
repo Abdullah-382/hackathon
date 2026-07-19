@@ -7,6 +7,7 @@ import { Ledger, type LedgerMarker } from './Ledger';
 import { TranscriptRail } from './TranscriptRail';
 import { Stage } from './Stage';
 import { OtherCall } from './OtherCall';
+import { TechStrip } from './TechStrip';
 import { castFor } from '@/components/characters';
 import type { Story, StoryCall } from '@/lib/report/story';
 
@@ -293,6 +294,8 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
             </Link>
           </aside>
         </div>
+
+        <TechStrip runId={story.runId} />
       </div>
 
       <DoorBar stats={story.totals} onPlay={togglePlay} playing={playing} />

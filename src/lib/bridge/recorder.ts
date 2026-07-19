@@ -32,8 +32,6 @@ const BYTES_PER_SECOND = SAMPLE_RATE * BYTES_PER_SAMPLE;
 
 /** A pause this long in a side's chunk arrivals means its previous turn ended. */
 const TURN_GAP_MS = 400;
-/** Let a truncated turn breathe slightly rather than cutting on the exact frame. */
-const TAIL_MS = 250;
 
 type Side = 'negotiator' | 'counterparty';
 
@@ -42,6 +40,8 @@ interface Segment {
   startMs: number;
   chunks: Buffer[];
   bytes: number;
+  /** Set when this turn was audibly cut off (a real barge-in), in ms from call start. */
+  capMs: number | null;
 }
 
 export class CallRecorder {
@@ -59,7 +59,7 @@ export class CallRecorder {
 
     let seg = this.open[side];
     if (!seg || idle) {
-      seg = { side, startMs: now - this.startedAt, chunks: [], bytes: 0 };
+      seg = { side, startMs: now - this.startedAt, chunks: [], bytes: 0, capMs: null };
       this.open[side] = seg;
       this.segments.push(seg);
     }
@@ -70,12 +70,15 @@ export class CallRecorder {
   }
 
   /**
-   * Closes the current turn for a side.
+   * Closes the current turn for a side, marking WHERE it was cut.
    *
-   * Called on an interruption so the next chunk starts a fresh segment rather than
-   * extending one that was cut off.
+   * Called on a real interruption event. The cap is what lets playback reflect the
+   * barge-in without guessing: the turn plays to the moment it was actually cut plus a
+   * small grace, instead of being chopped by heuristics.
    */
   endTurn(side: Side): void {
+    const seg = this.open[side];
+    if (seg) seg.capMs = Date.now() - this.startedAt;
     delete this.open[side];
     this.lastChunkAt[side] = 0;
   }
@@ -97,18 +100,31 @@ export class CallRecorder {
 
     const ordered = [...this.segments].sort((a, b) => a.startMs - b.startMs);
 
-    // A turn plays until the next turn begins on EITHER side — that is the moment it was
-    // either finished or interrupted.
+    /**
+     * How long may a turn play?
+     *
+     * An earlier version truncated every turn the moment the OTHER side began speaking —
+     * which chopped words mid-syllable at every handover and made perfectly good TTS
+     * sound broken. That cut was never necessary: the two speakers live on separate
+     * stereo channels, so cross-talk cannot collide. A turn is limited only by
+     *   (a) the next turn on ITS OWN channel — one channel cannot carry two audios, and
+     *   (b) a real barge-in, capped at the moment it actually happened plus grace.
+     */
     const placed = ordered.map((seg, i) => {
-      const next = ordered[i + 1];
+      const nextSameSide = ordered.slice(i + 1).find((s) => s.side === seg.side);
       const audioMs = (seg.bytes / BYTES_PER_SECOND) * 1000;
-      const availableMs = next ? next.startMs - seg.startMs + TAIL_MS : audioMs;
+
+      const limits = [audioMs];
+      if (nextSameSide) limits.push(nextSameSide.startMs - seg.startMs - 30);
+      if (seg.capMs !== null) limits.push(seg.capMs - seg.startMs + 450);
+
+      const playMs = Math.max(0, Math.min(...limits));
       return {
         side: seg.side,
         startByte: alignEven(Math.floor((seg.startMs / 1000) * BYTES_PER_SECOND)),
         audio: Buffer.concat(seg.chunks).subarray(
           0,
-          alignEven(Math.max(0, Math.floor((Math.min(audioMs, availableMs) / 1000) * BYTES_PER_SECOND))),
+          alignEven(Math.floor((playMs / 1000) * BYTES_PER_SECOND)),
         ),
       };
     });

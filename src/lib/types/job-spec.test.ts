@@ -84,22 +84,25 @@ describe('describeJob — determinism is success criterion 2', () => {
     expect(describeJob(fullSpec())).not.toContain('3200');
   });
 
-  it('states the facts a mover needs to quote', () => {
+  it('states the facts a mover needs to quote, in speakable form', () => {
     const text = describeJob(fullSpec());
-    expect(text).toContain('Cambridge, MA');
-    expect(text).toContain('Brooklyn, NY');
+    expect(text).toContain('Cambridge, Massachusetts');
+    expect(text).toContain('Brooklyn, New York');
     expect(text).toContain('215 miles');
     expect(text).toContain('2-bedroom');
     expect(text).toContain('3 flights of stairs');
     expect(text).toContain('120 feet');
     expect(text).toContain('upright piano');
-    expect(text).toContain('2026-08-28');
+    // Never the ISO string — an ISO date read aloud is the loudest robot tell there is.
+    expect(text).toContain('August 28th');
+    expect(text).not.toContain('2026-08-28');
+    expect(text).not.toMatch(/, MA|, NY/);
   });
 
   it('describes a walk-up and an elevator differently', () => {
     const text = describeJob(fullSpec());
-    expect(text).toContain('floor 3, no elevator');
-    expect(text).toContain('with elevator access');
+    expect(text).toContain('third-floor walk-up');
+    expect(text).toContain('elevator at that end');
   });
 
   it('omits absent optional facts rather than inventing them', () => {

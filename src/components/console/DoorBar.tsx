@@ -71,6 +71,11 @@ export function DoorBar({
           <span className="text-rule">·</span>
           {/* The failure is stated in the permanent furniture, not hidden. */}
           <span className="text-accent">{stats.held} refused</span>
+          <span className="text-rule">·</span>
+          {/* The conversational door — a judge who wants to actually TALK to it. */}
+          <a href="/intake" className="cite normal-case tracking-normal">
+            talk to the agent yourself — voice or text →
+          </a>
         </div>
 
         <div className="flex items-stretch gap-2">

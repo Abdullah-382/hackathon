@@ -83,42 +83,91 @@ export function toCounterpartyBrief(spec: JobSpec): CounterpartyBrief {
   return brief;
 }
 
-function describeLocation(loc: Location | null): string {
-  if (!loc) return 'an unspecified address';
-  const access = loc.elevator
-    ? 'with elevator access'
-    : loc.floor > 1
-      ? `on floor ${loc.floor}, no elevator`
-      : 'on the ground floor';
-  return `${loc.city}, ${loc.state} ${access}`;
+/** Spoken state names — TTS reads "MA" as em-ay, which no dispatcher says. */
+const STATE_NAMES: Record<string, string> = {
+  MA: 'Massachusetts', NY: 'New York', NC: 'North Carolina', SC: 'South Carolina',
+  CA: 'California', TX: 'Texas', FL: 'Florida', NJ: 'New Jersey', PA: 'Pennsylvania',
+  CT: 'Connecticut', IL: 'Illinois', WA: 'Washington', OR: 'Oregon', GA: 'Georgia',
+};
+
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+/** "2026-08-28" → "August 28th". An ISO date read aloud is the loudest robot tell there is. */
+export function spokenDate(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return iso;
+  const day = Number(m[3]);
+  const suffix =
+    day % 10 === 1 && day !== 11 ? 'st'
+    : day % 10 === 2 && day !== 12 ? 'nd'
+    : day % 10 === 3 && day !== 13 ? 'rd'
+    : 'th';
+  return `${MONTHS[Number(m[2]) - 1]} ${day}${suffix}`;
+}
+
+function spokenPlace(loc: Location): string {
+  return `${loc.city}, ${STATE_NAMES[loc.state] ?? loc.state}`;
 }
 
 /**
- * Deterministic. Identical spec in, identical prose out — this is what makes quotes
- * comparable, and it is directly testable.
+ * Deterministic — identical spec in, identical prose out. That is what makes the quotes
+ * comparable, and it is directly tested.
+ *
+ * Also written to be SAID. The first version read like a form ("The distance is 215
+ * miles. It is a 2-bedroom home.") and the agent duly sounded like a robot reading a
+ * form. Determinism never required stilted prose — only stable templates.
  *
  * Deliberately does NOT include walk_away_ceiling.
  */
 export function describeJob(spec: JobSpec): string {
-  const parts: string[] = [];
+  const bits: string[] = [];
 
-  parts.push(`Moving from ${describeLocation(spec.origin)} to ${describeLocation(spec.destination)}.`);
+  if (spec.origin && spec.destination) {
+    const originAccess = spec.origin.elevator
+      ? 'elevator building'
+      : spec.origin.floor > 1
+        ? `${ordinalFloor(spec.origin.floor)}-floor walk-up`
+        : 'ground floor';
+    const destAccess = spec.destination.elevator
+      ? "there's an elevator at that end"
+      : spec.destination.floor > 1
+        ? `${ordinalFloor(spec.destination.floor)} floor, no elevator there`
+        : 'ground floor there';
+    bits.push(
+      `They're going from ${spokenPlace(spec.origin)} — ${originAccess} — over to ${spokenPlace(spec.destination)}, and ${destAccess}`,
+    );
+  } else if (spec.origin) {
+    bits.push(`They're moving out of ${spokenPlace(spec.origin)}`);
+  }
 
-  if (spec.distance_mi !== null) parts.push(`The distance is ${spec.distance_mi} miles.`);
-  if (spec.bedrooms !== null) parts.push(`It is a ${spec.bedrooms}-bedroom home.`);
+  if (spec.bedrooms !== null && spec.distance_mi !== null) {
+    bits.push(`it's a ${spec.bedrooms}-bedroom place, about ${spec.distance_mi} miles door to door`);
+  } else if (spec.bedrooms !== null) {
+    bits.push(`it's a ${spec.bedrooms}-bedroom place`);
+  } else if (spec.distance_mi !== null) {
+    bits.push(`about ${spec.distance_mi} miles door to door`);
+  }
+
+  const extras: string[] = [];
   if (spec.stairs_flights !== null && spec.stairs_flights > 0) {
-    parts.push(`There are ${spec.stairs_flights} flights of stairs.`);
+    extras.push(`${spec.stairs_flights} flights of stairs all told`);
   }
   if (spec.long_carry_ft !== null && spec.long_carry_ft > 0) {
-    parts.push(`There is a long carry of about ${spec.long_carry_ft} feet.`);
+    extras.push(`a long carry, maybe ${spec.long_carry_ft} feet to the truck`);
   }
   if (spec.large_items.length > 0) {
-    // Sorted so array ordering can never change the prose.
-    const items = [...spec.large_items].sort().join(', ');
-    parts.push(`Large or awkward items: ${items}.`);
+    const items = [...spec.large_items].sort();
+    extras.push(items.length === 1 ? `an ${items[0]}` : items.join(' and a '));
   }
-  if (spec.parking) parts.push(`Parking: ${spec.parking}.`);
-  if (spec.date) parts.push(`The move date is ${spec.date}.`);
+  if (spec.parking) extras.push(`parking is ${spec.parking}`);
+  if (extras.length > 0) bits.push(`heads up on ${extras.join(', ')}`);
 
-  return parts.join(' ');
+  if (spec.date) bits.push(`they're hoping for ${spokenDate(spec.date)}`);
+
+  return bits.join('. ') + '.';
+}
+
+function ordinalFloor(n: number): string {
+  const words = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
+  return words[n] ?? `${n}th`;
 }

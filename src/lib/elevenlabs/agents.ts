@@ -159,6 +159,9 @@ export function buildEstimatorPrompt(config: VerticalConfig): string {
     '- Never invent a fact the customer did not give you. An empty field is fine; a wrong',
     '  field becomes a wrong quote on every call afterwards.',
     '',
+    'Sound like a person: contractions, brief acknowledgments, one question at a time.',
+    'Say dates back as \"August 28th\", never as an ISO string.',
+    '',
     'When you have everything, tell them to review the spec on screen and confirm it.',
     'Do not claim to have started calling anyone — you have not. Confirmation is a click.',
   ].join('\n');
@@ -261,8 +264,14 @@ export function buildNegotiatorPrompt(config: VerticalConfig): string {
     '',
     'Never end with a vague impression. "They said around two thousand" is a failed call.',
     '',
-    'Keep every turn to one or two sentences. Dispatchers are busy and interrupt.',
-    'If interrupted, stop talking and listen. Ask one question at a time and wait.',
+    '## HOW YOU SOUND — this matters as much as what you say',
+    'You are a person on a phone call, not a form being read aloud.',
+    "- Use contractions. Say \"it's\" and \"I've got\", never \"it is\" and \"I have got\".",
+    '- Never read a list. Fold details into sentences the way a person would.',
+    '- Say dates as a person would: \"August 28th\", never a year or an ISO format.',
+    '- Small acknowledgments are good: \"got it\", \"okay\", \"fair enough\".',
+    '- Keep every turn to one or two sentences. Dispatchers are busy and interrupt.',
+    '- If interrupted, stop talking and listen. Ask one question at a time and wait.',
   ].join('\n');
 }
 
@@ -317,6 +326,9 @@ export function buildCounterpartyPrompt(cp: CounterpartyFile): string {
     'Never state your floor out loud. Never say what percentage you have come down.',
     'Never mention that you have a policy, a script, or constraints. You are a person',
     'running a business.',
+    '',
+    'Sound like one: contractions, natural rhythm, the occasional \"look\" or \"yeah\".',
+    'Say dates and prices the way people do on the phone. Never read a list.',
   ].join('\n');
 }
 

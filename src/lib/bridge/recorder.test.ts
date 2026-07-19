@@ -104,16 +104,33 @@ describe('CallRecorder — the timeline is wall-clock, not byte count', () => {
     expect(seconds).toBeLessThanOrEqual(8.2);
   });
 
-  it('truncates an interrupted turn at the moment the other side speaks', async () => {
+  it('lets cross-talk overlap — the channels are separate, so nothing collides', async () => {
+    // An earlier policy truncated a turn the moment the OTHER side spoke, which chopped
+    // words mid-syllable at every handover. The two speakers live on separate stereo
+    // channels; overlap is what a real phone call sounds like.
     const r = new CallRecorder();
-    r.add('negotiator', audio(3000, 10)); // 10s of speech generated at once
-    await wait(500); // …but only ~0.5s elapses
+    r.add('negotiator', audio(3000, 10));
+    await wait(500);
     r.add('counterparty', audio(-3000, 1));
 
     const wav = r.toWav();
-    // The negotiator's turn is cut near the interruption, not allowed to run 10s.
-    expect(sampleAt(wav, 5, 'left')).toBe(0);
     expect(sampleAt(wav, 0.1, 'left')).toBe(3000);
+    // The negotiator's turn keeps playing on its own channel while the reply lands.
+    expect(sampleAt(wav, 5, 'left')).toBe(3000);
+    expect(sampleAt(wav, 0.7, 'right')).toBe(-3000);
+  });
+
+  it('a REAL barge-in (endTurn) caps the interrupted turn where it was cut', async () => {
+    const r = new CallRecorder();
+    r.add('negotiator', audio(3000, 10)); // 10s generated in a burst
+    await wait(300);
+    r.endTurn('negotiator'); // ElevenLabs says: this turn was interrupted here
+    r.add('counterparty', audio(-3000, 1));
+
+    const wav = r.toWav();
+    expect(sampleAt(wav, 0.1, 'left')).toBe(3000);
+    // Cut at ~0.3s + 450ms grace, far short of the 10s that was generated.
+    expect(sampleAt(wav, 3, 'left')).toBe(0);
   });
 
   it('places a reply after the turn it answers', async () => {
