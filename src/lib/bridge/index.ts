@@ -34,7 +34,7 @@ export function createTransport(): CallTransport {
 /** The order calls are placed in. Earlier calls become later calls' leverage. */
 export const CALL_ORDER = ['apex', 'harbor', 'redline'] as const;
 
-export function orderCounterparties(cps: CounterpartyConfig[]): CounterpartyConfig[] {
+export function orderCounterparties<T extends CounterpartyConfig>(cps: T[]): T[] {
   const rank = (id: string) => {
     const i = (CALL_ORDER as readonly string[]).indexOf(id);
     return i === -1 ? CALL_ORDER.length : i;

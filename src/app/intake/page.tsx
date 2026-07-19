@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEstimator } from '@/components/intake/useEstimator';
 import { SpecCard } from '@/components/intake/SpecCard';
 import { DocUpload } from '@/components/intake/DocUpload';
@@ -21,6 +22,41 @@ export default function IntakePage() {
   const [draft, setDraft] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [docWarnings, setDocWarnings] = useState<string[]>([]);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const router = useRouter();
+
+  /**
+   * Confirming is the gate: nothing calls anyone before this click. The spec is frozen,
+   * persisted, and handed to the run — the same object every call then reads verbatim.
+   */
+  async function confirmAndStart() {
+    setStarting(true);
+    setStartError(null);
+
+    const confirmedSpec = {
+      ...est.spec,
+      confirmed_by_user: true,
+      confirmed_at: new Date().toISOString(),
+    };
+    est.setSpec(confirmedSpec);
+    setConfirmed(true);
+
+    try {
+      await est.stop();
+      const res = await fetch('/api/run/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ spec: confirmedSpec }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? 'Could not start the run.');
+      router.push(`/run/${json.runId}`);
+    } catch (e) {
+      setStartError(e instanceof Error ? e.message : 'Could not start the run.');
+      setStarting(false);
+    }
+  }
 
   const missing = REQUIRED.filter((f) => {
     const v = est.spec[f as keyof typeof est.spec];
@@ -162,11 +198,15 @@ export default function IntakePage() {
 
             <button
               type="button"
-              disabled={missing.length > 0 || confirmed}
-              onClick={() => setConfirmed(true)}
+              disabled={missing.length > 0 || confirmed || starting}
+              onClick={() => void confirmAndStart()}
               className="mt-4 w-full border-2 border-ink px-4 py-3 font-sans text-sm transition-colors enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-not-allowed disabled:border-rule disabled:text-faint"
             >
-              {confirmed ? '✓ Spec confirmed' : 'Confirm this spec'}
+              {starting
+                ? 'Starting the calls…'
+                : confirmed
+                  ? '✓ Spec confirmed'
+                  : 'Confirm and start calling'}
             </button>
             {/* Click-only. An irreversible action must never fire on an ASR misfire of "yeah". */}
             <p className="mt-2 font-sans text-[10px] leading-relaxed text-faint">
@@ -174,10 +214,16 @@ export default function IntakePage() {
               press this.
             </p>
 
+            {startError && (
+              <p className="mt-3 border-l-2 border-accent py-2 pl-3 font-sans text-xs text-accent">
+                {startError}
+              </p>
+            )}
+
             {confirmed && (
               <p className="mt-4 border-l-2 border-accent py-2 pl-3 font-sans text-xs leading-relaxed">
-                Spec locked. Every call will read this exact object, word for word — that is
-                what makes the quotes comparable.
+                Spec locked. Every call reads this exact object, word for word — that is what
+                makes the quotes comparable.
               </p>
             )}
           </aside>

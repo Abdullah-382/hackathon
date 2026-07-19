@@ -132,6 +132,65 @@ behaviour, honest by construction. Even our simulated adversary cannot be told t
 
 ---
 
+## Two doors into one job spec
+
+The brief requires (p3) that intake offer *"a voice interview built on ElevenLabs Agents
+plus at least one document type; both paths must produce the same structured job spec."*
+
+Both doors sit side by side on `/intake`, neither hidden behind the other:
+
+- **Speak or type** to the Estimator. The same agent, the same questions, the same tool.
+  The text lane is offered *before* any microphone permission is requested — a judge on a
+  locked-down laptop never sees a broken state.
+- **Upload a quote you already have.** `gpt-5.5` vision reads it into the identical
+  object. Tested against a generated estimate from a different company: all 15 fields
+  extracted, date normalised to ISO, floors corrected to our 1-indexed convention.
+
+Document-derived fields land **provisional** — italic, dotted underline — because phone
+photographs of quotes produce wrong numbers often enough that a human read-back before any
+call is placed is not optional. The parsed document is pushed into the live session as a
+contextual update, so the agent acknowledges what arrived and asks only about what is
+still missing rather than re-asking what the document already answered.
+
+Confirmation is **click-only**. An irreversible action must never fire on an ASR misfire
+of "yeah".
+
+## INTERJECT — the part a judge can't fake
+
+A judge cannot distinguish a live negotiation from a scripted animation by watching it.
+Transcripts, waveforms, price tickers — a convincing fake shows all three. Everything we
+could put on screen to prove liveness is itself fakeable.
+
+So during a live call there is a one-line input: **tell your negotiator something.** The
+judge types anything, and the agent works it into its next turn.
+
+We verified this against a real call rather than assuming it. `scripts/test-interject.ts`
+injects an instruction the agent could not possibly have been scripted with (*"ask whether
+they are insured for an antique grandfather clock"*) and measures how many turns pass
+before it is used. Result: **used on the very next turn.**
+
+Capped at two per run. Not a technical limit — an unbounded steering channel turns the
+negotiation into a puppet show, and the claim we are making is that the agent negotiates
+on its own.
+
+## When credits run low, it degrades instead of dying
+
+Credits are finite and shared between development, evals, and every judge who opens the
+link. The failure worth engineering against is not "expensive" — it is *credits exhausted
+at hour 40, and every judge afterwards gets a dead product.*
+
+| Reserve | Stage | The judge gets |
+|---|---|---|
+| >75% | Full | Live intake + three live calls |
+| 40–75% | **Focused** | Live intake + **one** live call + two replayed |
+| 15–40% | Intake-only | Live intake, negotiations replayed |
+| <15% | Recording-first | Everything replayed, live button hidden |
+
+Stage 2 is the important one: a judge does not need to hear all three calls live, they
+need to hear *one price move*. It preserves everything that matters at roughly 40% of the
+cost. **Every degraded stage says so on screen** — a judge who mistakes a replay for a
+live call has been misled by us, which is a worse outcome than an admitted replay.
+
 ## Architecture
 
 ```
@@ -212,9 +271,18 @@ npm run dev                   # http://localhost:3000
 npx tsx scripts/run-negotiation.ts            # live, leverage armed
 npx tsx scripts/run-negotiation.ts --control  # live, control arm
 npx tsx scripts/run-negotiation.ts --stub     # no credits, deterministic
+npx tsx scripts/test-interject.ts             # verify INTERJECT against a live call
+npx tsx scripts/measure-credits.ts            # measure real burn rate
 npm run eval                                  # score stored runs
-npm test                                      # 36 tests
+npm test                                      # 47 tests
 ```
+
+| Page | What it is |
+|---|---|
+| `/` | The case file — verdict, ablation chart, hear-the-moment, both doors |
+| `/intake` | Speak or type to the Estimator, or upload a quote. Confirm to start calling. |
+| `/run/[runId]` | The floor — one call on air, others as tickers, INTERJECT live |
+| `/report/[runId]` | Ranked comparison, itemised fees, hidden floors, the ledger |
 
 `--stub` runs the entire loop against a deterministic transport, so the report, landing
 page and eval scorer all work with no credits and no network.
