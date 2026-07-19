@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { assembleReport } from '@/lib/report/load';
 import { QuoteEvidence } from '@/components/report/QuoteEvidence';
 import { Receipts } from '@/components/report/Receipts';
+import { Scorecard } from '@/components/report/Scorecard';
 import { SIMULATED_TAG_LONG } from '@/components/common/constants';
 import { concessions, allInTotal } from '@/lib/types/quote';
 
@@ -159,6 +160,8 @@ export default async function ReportPage({
       )}
 
       <Receipts quotes={report.ranked.map((r) => r.quote)} />
+
+      <Scorecard />
 
       <section className="mt-14 border-t border-rule pt-7">
         <h2 className="font-sans text-[10px] uppercase tracking-[0.2em] text-faint">

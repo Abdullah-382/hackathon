@@ -42,8 +42,11 @@ async function main() {
   if (!stub) {
     const sub = await getSubscription();
     before = sub.character_count;
-    if (before >= AUTONOMOUS_CEILING) {
-      console.error(`STOP: ${before} is at or past the ${AUTONOMOUS_CEILING} ceiling.`);
+    // CEILING_OVERRIDE exists for explicitly authorised one-off takes past the standing
+    // ceiling. It must be set per-invocation, deliberately — never in .env.
+    const ceiling = Number(process.env.CEILING_OVERRIDE ?? AUTONOMOUS_CEILING);
+    if (before >= ceiling) {
+      console.error(`STOP: ${before} is at or past the ${ceiling} ceiling.`);
       process.exit(1);
     }
     console.log(`credits before: ${before} / ${sub.character_limit}`);
