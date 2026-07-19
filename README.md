@@ -35,13 +35,14 @@ piano.
 
 | Company | Persona | Opening | All-in | Outcome |
 |---|---|---|---|---|
-| Apex Relocation | lowball upseller | $1,410 | **$2,495** | ⚠ flagged, not binding |
+| Apex Relocation | lowball upseller | $1,705 | **$2,480** | ⚠ flagged, not binding |
 | **Redline Moving Co.** | measured professional | $2,840 | **$2,610** | ✅ recommended, binding |
 | Harbor Line Movers | stonewaller | $3,100 | **$3,580** | held, refused everything |
 
-The cheapest headline number is not the cheapest job. Apex opened at $1,410 — 48% of the
-fair-market benchmark — and carried $690 of charges it only disclosed when each one was
-named specifically. Its estimate is not binding.
+The cheapest headline number is not the cheapest job. Apex quoted a base rate of $1,410
+and carried **$690 of charges** it disclosed only when each one was named specifically —
+so the "cheapest" quote lands within $130 of the one we recommend, and it is **not
+binding**. Redline's is.
 
 ### The ablation — our central claim, measured
 
@@ -56,7 +57,7 @@ whether `get_competing_quotes` returned real bids or an empty list.
 Redline Moving Co.   hidden floor $2,310   (published in config/counterparties/redline.yaml)
 
   control  — no competing quotes to cite  →  $2,630
-  armed    — three real competing quotes  →  $2,310      moved at 0:33, citing q_demo_armed2_apex
+  armed    — competing quotes in hand      →  $2,310     citing q_demo_audio3_apex
 
   $320 delta, attributable to citation alone.
 ```
@@ -113,6 +114,11 @@ revision when it folds fees into an all-in total. That is a clarification, not a
 counting it would overstate what we achieved.
 
 **AI disclosure is the first spoken line of every call**, verbatim in the transcript.
+
+**Every claim is clickable.** Each fee and each price movement in the report plays the
+second it happened — stereo, our negotiator on the left channel and the company on the
+right, so you can pan to isolate a voice. Playback starts 1.5s early: a citation that
+begins mid-answer sounds cherry-picked.
 
 **We publish where we lost.** Each counterparty's hidden floor is revealed after the call,
 including the money we left on the table — Apex stopped $810 above its floor. Those
@@ -274,7 +280,7 @@ npx tsx scripts/run-negotiation.ts --stub     # no credits, deterministic
 npx tsx scripts/test-interject.ts             # verify INTERJECT against a live call
 npx tsx scripts/measure-credits.ts            # measure real burn rate
 npm run eval                                  # score stored runs
-npm test                                      # 47 tests
+npm test                                      # 58 tests
 ```
 
 | Page | What it is |
