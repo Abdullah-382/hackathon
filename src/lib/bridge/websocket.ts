@@ -10,6 +10,7 @@
 import { ElevenLabsLeg } from './leg';
 import { TurnReferee, type Side } from './referee';
 import { registerSession, unregisterSession } from './sessions';
+import { CallRecorder, uploadRecording } from './recorder';
 import { blankQuote, type CallTransport, type CallContext, type CallEvent } from './transport';
 import { handleToolCall, type LedgerContext } from '@/lib/quotes/honesty';
 import { loadVertical } from '@/lib/config/loader';
@@ -92,11 +93,15 @@ export class WebSocketTransport implements CallTransport {
      * referee now only observes, to detect true mutual silence.
      */
     const lastRelayAt: Record<Side, number> = { negotiator: 0, counterparty: 0 };
+    const recorder = new CallRecorder();
 
     const wire = (from: Side, to: Side) => {
       legs[from].on('audio', (chunk) => {
         referee.observe(from);
         lastRelayAt[to] = Date.now();
+        // Capture before relaying — the bridge already has the audio in hand, so a
+        // recording costs one buffer append rather than a second stream.
+        recorder.add(from, chunk);
         this.opts.onAudio?.(from, chunk);
         legs[to].sendAudio(chunk);
       });
@@ -134,6 +139,9 @@ export class WebSocketTransport implements CallTransport {
       legs[side].on('interruption', () => {
         // Suppress the last partial line rather than render words never finished.
         onEvent({ type: 'status', at_s: elapsed(), text: `interruption:${side}` });
+        // Close the interrupted turn so its already-generated tail is not treated as
+        // continuous speech — it was sent, but nobody heard it.
+        recorder.endTurn(side);
       });
     };
 
@@ -214,6 +222,22 @@ export class WebSocketTransport implements CallTransport {
     referee.stop();
     negotiator.close();
     counterparty.close();
+
+    if (!recorder.isEmpty) {
+      const url = await uploadRecording(
+        ctx.run_id,
+        ctx.counterparty.company_id,
+        recorder.toWav(),
+      );
+      quote.audio_url = url;
+      onEvent({
+        type: 'status',
+        at_s: elapsed(),
+        text: url
+          ? `recording saved (${recorder.durationSeconds}s stereo)`
+          : 'recording upload failed — transcript citations still stand',
+      });
+    }
 
     if (quote.duration_s === null) quote.duration_s = elapsed();
     if (quote.outcome === null) {

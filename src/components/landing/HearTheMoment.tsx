@@ -1,64 +1,140 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createBrowserClient } from '@/lib/supabase/browser';
 
-interface Line {
-  speaker: string;
-  text: string;
-  at_s: number;
-  company_id: string;
+/**
+ * The single biggest interactive element on the landing page.
+ *
+ * Zero audio loads until this is clicked — no `<audio>` element carries a `src` until a
+ * gesture. That is autoplay-policy-safe without a workaround, and it means the page never
+ * quietly downloads a WAV nobody asked for.
+ *
+ * Plays with 1.5s of pre-roll and hard-stops shortly after. A citation that starts
+ * mid-answer sounds cherry-picked; a citation that runs on is no longer a citation.
+ */
+
+const PRE_ROLL_S = 1.5;
+const TAIL_S = 3.5;
+
+interface Moment {
+  audioUrl: string | null;
+  atS: number;
+  company: string;
+  from: number;
+  to: number;
+  line: string | null;
 }
 
-/**
- * The single biggest interactive element on the page.
- *
- * Zero audio loads until this is clicked — no <audio> element carries a src, which is
- * both the autoplay-policy-safe behaviour and the honest one. Until we have recordings
- * mirrored to storage it reveals the transcript of the moment instead, which carries the
- * evidence even with the sound off.
- */
+const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
 export function HearTheMoment({ runId }: { runId: string }) {
   const [open, setOpen] = useState(false);
-  const [lines, setLines] = useState<Line[] | null>(null);
+  const [moment, setMoment] = useState<Moment | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    if (!open || lines) return;
+    if (!open || moment) return;
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       try {
         const sb = createBrowserClient();
-        const { data, error: err } = await sb
+        const { data: quotes, error: qErr } = await sb
+          .from('quotes')
+          .select('company_id, movements, audio_url')
+          .eq('run_id', runId);
+        if (qErr) throw qErr;
+
+        // The moment worth playing is the largest concession won by citing a rival bid.
+        let best: Moment | null = null;
+        for (const q of quotes ?? []) {
+          const moves = (q.movements ?? []) as Array<{
+            from: number;
+            to: number;
+            at_s: number;
+            trigger: string;
+          }>;
+          for (const m of moves) {
+            if (m.to >= m.from) continue; // upward revisions are clarifications, not wins
+            const saved = m.from - m.to;
+            if (!best || saved > best.from - best.to) {
+              best = {
+                audioUrl: q.audio_url as string | null,
+                atS: m.at_s,
+                company: q.company_id as string,
+                from: m.from,
+                to: m.to,
+                line: null,
+              };
+            }
+          }
+        }
+
+        if (!best) {
+          if (!cancelled) setError('No price movement was recorded on this run.');
+          return;
+        }
+
+        const { data: lines } = await sb
           .from('transcript_lines')
-          .select('speaker, text, at_s, company_id')
+          .select('text, at_s, speaker')
           .eq('run_id', runId)
-          .order('at_s', { ascending: true });
-        if (err) throw err;
-        if (!cancelled) setLines((data ?? []) as Line[]);
+          .eq('company_id', best.company)
+          .order('at_s');
+
+        const nearest = (lines ?? []).reduce<{ text: string; at_s: number } | null>(
+          (acc, l) =>
+            !acc || Math.abs(l.at_s - best!.atS) < Math.abs(acc.at_s - best!.atS)
+              ? (l as { text: string; at_s: number })
+              : acc,
+          null,
+        );
+
+        if (!cancelled) setMoment({ ...best, line: nearest?.text ?? null });
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the transcript');
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the call.');
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [open, lines, runId]);
+  }, [open, moment, runId]);
 
-  // The turn where a price actually moved is the one worth surfacing.
-  const moment = lines?.filter(
-    (l) =>
-      /\$|dollar|quote|beat|match|best/i.test(l.text) && l.speaker === 'negotiator',
-  );
+  useEffect(() => {
+    const el = audio.current;
+    if (!el || !moment?.audioUrl) return;
+
+    const start = Math.max(0, moment.atS - PRE_ROLL_S);
+    const onLoaded = () => {
+      el.currentTime = start;
+      void el.play().catch(() => undefined);
+    };
+    const onTime = () => {
+      if (el.currentTime >= moment.atS + TAIL_S) el.pause();
+    };
+
+    el.addEventListener('loadedmetadata', onLoaded);
+    el.addEventListener('timeupdate', onTime);
+    el.src = moment.audioUrl;
+    el.load();
+
+    return () => {
+      el.removeEventListener('loadedmetadata', onLoaded);
+      el.removeEventListener('timeupdate', onTime);
+      el.pause();
+    };
+  }, [moment]);
 
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full max-w-[420px] border-2 border-accent bg-surface px-6 py-4 text-left font-sans transition-colors hover:bg-accent hover:text-paper"
+        className="w-full max-w-[440px] border-2 border-accent bg-surface px-6 py-4 text-left font-sans transition-colors hover:bg-accent hover:text-paper"
       >
         <span className="block text-base">▶ Hear the moment the price moved</span>
         <span className="mt-1 block text-xs opacity-70">
@@ -69,47 +145,39 @@ export function HearTheMoment({ runId }: { runId: string }) {
   }
 
   return (
-    <div className="border-l-2 border-accent bg-surface/60 py-2 pl-5">
+    <div className="max-w-[560px] border-l-2 border-accent bg-surface/60 py-3 pl-5">
       {error && <p className="font-sans text-sm text-accent">{error}</p>}
-      {!lines && !error && <p className="font-sans text-sm text-muted">Loading the call…</p>}
+      {!moment && !error && <p className="font-sans text-sm text-muted">Loading the call…</p>}
 
-      {lines && lines.length === 0 && (
-        <p className="font-sans text-sm text-muted">
-          No transcript stored for this run yet.
-        </p>
-      )}
-
-      {moment && moment.length > 0 && (
+      {moment && (
         <>
           <p className="font-sans text-[10px] uppercase tracking-[0.16em] text-faint">
-            {moment[0].company_id} · {Math.floor(moment[0].at_s / 60)}:
-            {String(Math.round(moment[0].at_s % 60)).padStart(2, '0')}
+            {moment.company} · {clock(moment.atS)} ·{' '}
+            <span className="tnum line-through decoration-accent">{money(moment.from)}</span>{' '}
+            → <span className="tnum text-accent">{money(moment.to)}</span>
           </p>
-          <blockquote className="mt-2 font-serif text-lg italic leading-relaxed">
-            “{moment[moment.length - 1].text}”
-          </blockquote>
-        </>
-      )}
 
-      {lines && lines.length > 0 && (
-        <details className="mt-4">
-          <summary className="cursor-pointer font-sans text-xs text-muted">
-            Show the full transcript ({lines.length} turns)
-          </summary>
-          <div className="mt-3 max-h-80 space-y-3 overflow-y-auto pr-2">
-            {lines.map((l, i) => (
-              <p key={i} className="font-sans text-sm leading-relaxed">
-                <span className="text-[10px] uppercase tracking-wider text-faint">
-                  {l.company_id}/{l.speaker} · {l.at_s}s
-                </span>
-                <br />
-                <span className={l.speaker === 'negotiator' ? 'text-ink' : 'text-muted'}>
-                  {l.text}
-                </span>
+          {moment.line && (
+            <blockquote className="mt-2 font-serif text-lg italic leading-relaxed">
+              “{moment.line}”
+            </blockquote>
+          )}
+
+          {moment.audioUrl ? (
+            <>
+              {/* Stereo: our negotiator left, the company right. Pan to isolate a voice. */}
+              <audio ref={audio} controls preload="none" className="mt-3 w-full" />
+              <p className="mt-1 font-sans text-[10px] text-faint">
+                Starts {PRE_ROLL_S}s early so you hear the run-up, not a clipped answer.
+                Negotiator on the left channel, the company on the right.
               </p>
-            ))}
-          </div>
-        </details>
+            </>
+          ) : (
+            <p className="mt-2 font-sans text-[10px] text-faint">
+              No recording was captured for this call — the transcript above is the citation.
+            </p>
+          )}
+        </>
       )}
     </div>
   );

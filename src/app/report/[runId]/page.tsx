@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { assembleReport } from '@/lib/report/load';
-import { FeeBreakdown } from '@/components/report/FeeBreakdown';
+import { QuoteEvidence } from '@/components/report/QuoteEvidence';
 import { Receipts } from '@/components/report/Receipts';
 import { SIMULATED_TAG_LONG } from '@/components/common/constants';
 import { concessions, allInTotal } from '@/lib/types/quote';
@@ -21,6 +21,12 @@ export default async function ReportPage({
   if (!report) notFound();
 
   const winner = report.ranked.find((r) => r.recommended);
+
+  /** Per-company transcript, passed as plain data — functions cannot cross the boundary. */
+  const linesFor = (companyId: string) =>
+    report.lines
+      .filter((l) => l.company_id === companyId)
+      .map((l) => ({ at_s: l.at_s, text: l.text }));
 
   return (
     <main className="mx-auto max-w-measure px-5 pb-20 pt-12">
@@ -104,32 +110,13 @@ export default async function ReportPage({
                 </div>
               )}
 
-              <div className="mt-5">
-                <FeeBreakdown quote={r.quote} />
-              </div>
-
-              {/* Concessions and refusals are given equal prominence. */}
-              <div className="mt-5 font-sans text-sm leading-relaxed">
-                {wins.length > 0 ? (
-                  wins.map((m, i) => (
-                    <p key={i} className="text-ink">
-                      <span className="text-accent">Price moved</span> {money(m.from)} →{' '}
-                      <span className="tnum">{money(m.to)}</span> at {clock(m.at_s)} —{' '}
-                      trigger <code className="font-mono text-xs">{m.trigger}</code>
-                      {m.cited_quote_id && (
-                        <> , citing <code className="font-mono text-xs">{m.cited_quote_id}</code></>
-                      )}
-                      .
-                    </p>
-                  ))
-                ) : (
-                  <p className="text-muted">
-                    <span className="text-accent underline">Held.</span> No movement across
-                    the whole call. We are showing this because a demo where every price
-                    drops is a screenplay, not a negotiation.
-                  </p>
-                )}
-              </div>
+              {/* Every fee and every concession is clickable: audio when we have a
+                  recording, the transcript line at that second when we do not. */}
+              <QuoteEvidence
+                quote={r.quote}
+                companyName={r.counterparty.name}
+                lines={linesFor(r.quote.company_id)}
+              />
 
               {/* Hidden floor reveal — read back from config, including where we lost. */}
               <p className="mt-4 border-t border-rule/60 pt-3 font-sans text-xs leading-relaxed text-faint">

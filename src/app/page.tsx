@@ -7,7 +7,8 @@ import { concessions, allInTotal } from '@/lib/types/quote';
 
 export const dynamic = 'force-dynamic';
 
-const ARMED_RUN = process.env.DEMO_ARMED_RUN_ID ?? 'run_demo_armed2';
+/** The armed run also carries stereo recordings, so citations play rather than just quote. */
+const ARMED_RUN = process.env.DEMO_ARMED_RUN_ID ?? 'run_demo_audio3';
 const CONTROL_RUN = process.env.DEMO_CONTROL_RUN_ID ?? 'run_demo_control';
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -23,8 +24,28 @@ export default async function LandingPage() {
   const held = report?.ranked.filter((r) => concessions(r.quote).length === 0) ?? [];
   const totalFees = report?.headline.feesUncovered ?? 0;
 
-  const opened = movers.length > 0 ? movers[0].quote.opening_total : null;
-  const closed = movers.length > 0 ? movers[0].quote.final_total : null;
+  /**
+   * The best genuine saving: opening number to final number, only where it actually fell.
+   *
+   * Measured against the OPENING price rather than the largest single concession,
+   * because a company that revises upward mid-call and then comes back down has not
+   * saved anyone anything. An earlier version took the first mover in the list and
+   * printed "the best price fell $-85".
+   */
+  const bestSaving = (report?.ranked ?? [])
+    .map((r) => ({
+      opened: r.quote.opening_total,
+      closed: r.quote.final_total,
+      saved:
+        r.quote.opening_total !== null && r.quote.final_total !== null
+          ? r.quote.opening_total - r.quote.final_total
+          : 0,
+    }))
+    .filter((x) => x.saved > 0)
+    .sort((a, b) => b.saved - a.saved)[0];
+
+  const opened = bestSaving?.opened ?? null;
+  const closed = bestSaving?.closed ?? null;
 
   return (
     <main className="mx-auto max-w-measure px-5 pb-20 pt-14">
