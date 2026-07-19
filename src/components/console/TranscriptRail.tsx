@@ -48,7 +48,7 @@ export function TranscriptRail({
     <div className="mt-6">
       <div className="flex items-baseline justify-between">
         <p className="font-sans text-[10px] uppercase tracking-[0.18em] text-faint">
-          What was said
+          What was said <span className="normal-case tracking-normal">· click any line to jump there</span>
         </p>
         {!following && (
           <button

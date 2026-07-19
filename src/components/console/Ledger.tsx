@@ -9,16 +9,18 @@ export interface LedgerMarker {
   detail: string;
 }
 
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 /**
  * The call as a shape you can read.
  *
  * Our agent's peaks above the axis, the company's below, from the real stereo recording.
- * You can see who talked, who went quiet, and where the price moved without hearing a
- * thing — which matters because a judge may have no headphones.
+ * You can see who talked, who went quiet, and where the price moved — with the sound off.
  *
- * Markers are real DOM buttons positioned over the canvas rather than drawn into it, so
- * they get focus rings, 24px hit targets and screen-reader labels for free. A
- * canvas-drawn marker is a picture of a button, not a button.
+ * Markers were originally tiny glyphs floating over the canvas, and the owner's verdict
+ * was blunt: nobody knows those are clickable. They are now a row of bordered chips
+ * beneath the waveform — unambiguous buttons with times and labels — while the canvas
+ * keeps dashed lines as the visual anchor at the true seconds.
  */
 export function Ledger({
   peaks,
@@ -74,12 +76,27 @@ export function Ledger({
       ctx.fillRect(x, mid, barW, down);
     }
 
-    if (duration > 0 && currentTime > 0) {
-      const x = Math.min(w, (currentTime / duration) * w);
-      ctx.fillStyle = '#1A1815';
-      ctx.fillRect(x - 0.5, 0, 1.5, h);
+    // Dashed anchors at the marked seconds; the buttons live below the canvas.
+    if (duration > 0) {
+      ctx.strokeStyle = '#A8352A';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+      for (const m of markers) {
+        const x = (m.at_s / duration) * w;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      if (currentTime > 0) {
+        const x = Math.min(w, (currentTime / duration) * w);
+        ctx.fillStyle = '#1A1815';
+        ctx.fillRect(x - 0.75, 0, 1.5, h);
+      }
     }
-  }, [peaks, currentTime, duration, height]);
+  }, [peaks, markers, currentTime, duration, height]);
 
   if (!peaks) {
     return (
@@ -94,46 +111,43 @@ export function Ledger({
     );
   }
 
-  const pct = (s: number) => `${Math.max(0, Math.min(100, (s / duration) * 100))}%`;
-
   return (
     <div>
-      <div className="relative" style={{ height }}>
-        <canvas
-          ref={canvas}
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            onSeek(((e.clientX - rect.left) / rect.width) * duration);
-          }}
-          style={{ height, width: '100%', display: 'block', cursor: 'pointer' }}
-          role="img"
-          aria-label={`Waveform of the call, ${Math.round(duration)} seconds. Our agent above the line, the company below.`}
-        />
+      <canvas
+        ref={canvas}
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          onSeek(((e.clientX - rect.left) / rect.width) * duration);
+        }}
+        style={{ height, width: '100%', display: 'block', cursor: 'pointer' }}
+        role="img"
+        aria-label={`Waveform of the call, ${Math.round(duration)} seconds. Our agent above the line, the company below. Click to scrub.`}
+      />
 
-        {markers.map((m) => (
-          <button
-            key={m.at_s}
-            type="button"
-            onClick={() => onSeek(m.at_s)}
-            aria-label={`Play ${Math.floor(m.at_s / 60)}:${String(Math.round(m.at_s % 60)).padStart(2, '0')} — ${m.detail}`}
-            className="absolute -top-1 flex h-[calc(100%+8px)] w-6 -translate-x-1/2 flex-col items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            style={{ left: pct(m.at_s) }}
-          >
-            <span className="block h-full w-px border-l border-dashed border-accent" />
-            <span className="absolute -bottom-5 whitespace-nowrap font-mono text-[9px] uppercase tracking-wider text-accent">
-              ▼ {m.label}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-6 flex justify-between font-mono text-[10px] text-faint">
+      <div className="mt-1 flex justify-between font-mono text-[10px] text-faint">
         <span>
           <span className="text-ink">▲ our agent</span>{' '}
           <span className="text-accent">▼ the company</span>
         </span>
-        <span>{Math.round(duration)}s · real recording</span>
+        <span>click anywhere on the timeline to scrub</span>
       </div>
+
+      {/* the moments, as buttons nobody can mistake for decoration */}
+      {markers.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {markers.map((m) => (
+            <button
+              key={m.at_s}
+              type="button"
+              onClick={() => onSeek(m.at_s)}
+              aria-label={`Play ${clock(m.at_s)} — ${m.detail}`}
+              className="border border-accent px-3 py-1.5 font-mono text-[11px] text-accent transition-colors hover:bg-accent hover:text-paper"
+            >
+              ▶ {clock(m.at_s)} · {m.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

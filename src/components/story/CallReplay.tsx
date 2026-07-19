@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { StoryCall } from '@/lib/report/story';
+import { PortraitFor, castFor } from '@/components/characters';
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -42,12 +43,20 @@ export function CallReplay({ call, active }: { call: StoryCall; active: number }
 
   return (
     <div className="border border-rule bg-surface">
-      <header className="flex items-baseline justify-between border-b border-rule px-4 py-3">
-        <div>
-          <p className="font-serif text-lg leading-tight">{call.companyName}</p>
-          <p className="font-sans text-[10px] uppercase tracking-[0.14em] text-faint">
-            simulated counterparty · {call.persona}
-          </p>
+      <header className="flex items-center justify-between border-b border-rule px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div className="w-[44px] shrink-0">
+            <PortraitFor companyId={call.companyId} />
+          </div>
+          <div>
+            <p className="font-serif text-lg leading-tight">
+              {castFor(call.companyId)?.person ? `${castFor(call.companyId)!.person} · ` : ''}
+              {call.companyName}
+            </p>
+            <p className="font-sans text-[10px] uppercase tracking-[0.14em] text-faint">
+              simulated counterparty · {call.persona}
+            </p>
+          </div>
         </div>
         <div className="text-right">
           <p className="font-sans text-[10px] uppercase tracking-wider text-faint">

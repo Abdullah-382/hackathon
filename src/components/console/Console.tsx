@@ -5,20 +5,21 @@ import Link from 'next/link';
 import { DoorBar } from './DoorBar';
 import { Ledger, type LedgerMarker } from './Ledger';
 import { TranscriptRail } from './TranscriptRail';
-import type { Story, StoryCall } from '@/lib/report/story';
+import { Stage } from './Stage';
+import { OtherCall } from './OtherCall';
+import type { Story } from '@/lib/report/story';
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /**
- * The console.
+ * The console. The negotiation is the page; the doors never scroll away.
  *
- * The negotiation is the page. There is no story to scroll through before reaching the
- * product, and no act structure to navigate — a judge lands on the result, the evidence
- * and both doors at once.
- *
- * The hero call is whichever one actually moved on a cited competing quote, because that
- * is the hardest thing this project claims and the thing worth putting first.
+ * AUDIO RULE, learned the hard way: pressing play means HEARING the call. An earlier
+ * version treated sound as an opt-in extra and defaulted the play button to a silent
+ * sweep — and, separately, never assigned `src` to the audio element at all, so even
+ * opting in produced nothing. A voice product whose play button is silent is broken,
+ * whatever the autoplay policy says; the click IS the user gesture that policy wants.
  */
 export function Console({ story, archived }: { story: Story; archived: boolean }) {
   const hero =
@@ -31,30 +32,79 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
   const audio = useRef<HTMLAudioElement>(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [audioErr, setAudioErr] = useState<string | null>(null);
 
   const duration = hero?.peaks?.dur ?? 0;
+  const soundAvailable = Boolean(hero?.audioUrl);
+  const soundLive = soundAvailable && !muted;
+
+  /** Lazily attach the source inside the gesture, then play from `startAt`. */
+  const playWithSound = useCallback(
+    (startAt: number) => {
+      const el = audio.current;
+      if (!el || !hero?.audioUrl) return false;
+      setAudioErr(null);
+
+      if (!el.src) el.src = hero.audioUrl;
+
+      const go = () => {
+        el.currentTime = startAt;
+        el.play().then(
+          () => setPlaying(true),
+          () => {
+            setAudioErr('Playback was blocked — press play once more.');
+            setPlaying(false);
+          },
+        );
+      };
+
+      if (el.readyState >= 1) go();
+      else el.addEventListener('loadedmetadata', go, { once: true });
+      return true;
+    },
+    [hero],
+  );
 
   const seek = useCallback(
     (s: number) => {
       setTime(s);
-      const el = audio.current;
-      if (el && soundOn) {
-        el.currentTime = s;
-        void el.play().catch(() => undefined);
-        setPlaying(true);
+      if (soundLive) {
+        playWithSound(s);
+      } else {
+        setPlaying(true); // silent sweep still shows the moment on the ledger
       }
     },
-    [soundOn],
+    [soundLive, playWithSound],
   );
 
-  /**
-   * With sound off this is a silent playhead sweeping the ledger, so the page still
-   * demonstrates the call for a judge with no headphones. With sound on, the audio
-   * element becomes the clock instead — one source of truth, never two.
-   */
+  const togglePlay = useCallback(() => {
+    const el = audio.current;
+    if (playing) {
+      el?.pause();
+      setPlaying(false);
+      return;
+    }
+    const from = time >= duration - 0.2 ? 0 : time;
+    setTime(from);
+    if (soundLive && playWithSound(from)) return;
+    setPlaying(true); // no recording or muted: the playhead still tells the story
+  }, [playing, time, duration, soundLive, playWithSound]);
+
+  const toggleMute = useCallback(() => {
+    const el = audio.current;
+    if (!muted) {
+      el?.pause(); // the silent rAF clock takes over below
+      setMuted(true);
+    } else {
+      setMuted(false);
+      if (playing) playWithSound(time);
+    }
+  }, [muted, playing, time, playWithSound]);
+
+  /** Silent playhead — only when the audio element is not the clock. */
   useEffect(() => {
-    if (!playing || soundOn || duration === 0) return;
+    if (!playing || soundLive || duration === 0) return;
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
@@ -72,63 +122,38 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, soundOn, duration]);
-
-  const togglePlay = useCallback(() => {
-    const el = audio.current;
-    if (soundOn && el) {
-      if (playing) {
-        el.pause();
-        setPlaying(false);
-      } else {
-        el.currentTime = time >= duration - 0.2 ? 0 : time;
-        void el.play().catch(() => undefined);
-        setPlaying(true);
-      }
-      return;
-    }
-    if (time >= duration - 0.2) setTime(0);
-    setPlaying((p) => !p);
-  }, [soundOn, playing, time, duration]);
-
-  const enableSound = useCallback(() => {
-    const el = audio.current;
-    if (!el || !hero?.audioUrl) return;
-    setSoundOn(true);
-    el.currentTime = time;
-    void el.play().catch(() => undefined);
-    setPlaying(true);
-  }, [hero, time]);
+  }, [playing, soundLive, duration]);
 
   if (!hero) return null;
 
   const markers: LedgerMarker[] = [
     ...(hero.opening !== null
-      ? [{ at_s: hero.turns[1]?.at_s ?? 2, label: `opens ${money(hero.opening)}`, detail: `${hero.companyName} opens at ${money(hero.opening)}` }]
+      ? [{
+          at_s: hero.turns[1]?.at_s ?? 2,
+          label: `opens ${money(hero.opening)}`,
+          detail: `${hero.companyName} opens at ${money(hero.opening)}`,
+        }]
       : []),
     ...hero.movements
       .filter((m) => m.to < m.from)
       .map((m) => ({
         at_s: m.at_s,
-        label: `folds to ${money(m.to)}`,
+        label: `drops to ${money(m.to)}`,
         detail: `${hero.companyName} drops ${money(m.from)} to ${money(m.to)}`,
       })),
   ];
 
   return (
     <>
-      <div className="mx-auto max-w-6xl px-5 pb-[132px]">
-        {/* ── top bar ──────────────────────────────────────────── */}
+      <div className="mx-auto max-w-6xl px-5 pb-[150px]">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule py-3">
           <p className="font-serif text-[17px] tracking-[0.06em]">The Negotiator</p>
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink">
-            {archived ? 'Archived run' : 'Replay'} · {hero.companyName} · real call{' '}
-            {clock(duration)}
+            {archived ? 'Archived run' : 'Replay'} · {hero.companyName} · real call {clock(duration)}
           </p>
         </div>
 
         <div className="grid gap-8 py-6 lg:grid-cols-[1fr_300px]">
-          {/* ── the negotiation ───────────────────────────────── */}
           <section>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -140,9 +165,8 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
                   <span className="text-accent">it never told our agent that</span>
                 </p>
               </div>
-
               {hero.opening !== null && hero.final !== null && (
-                <p className="font-mono text-[42px] leading-none tnum sm:text-[52px]">
+                <p className="font-mono text-[40px] leading-none tnum sm:text-[52px]">
                   <span className="text-faint line-through decoration-accent decoration-2">
                     {money(hero.opening)}
                   </span>
@@ -152,7 +176,6 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
               )}
             </div>
 
-            {/* ── the ablation, in the first screen ────────────── */}
             {story.ablation && (
               <div className="mt-5 border border-rule px-4 py-3">
                 <p className="font-mono text-[12px] leading-relaxed sm:text-[13px]">
@@ -170,8 +193,12 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
               </div>
             )}
 
-            {/* ── the ledger ──────────────────────────────────── */}
-            <div className="mt-8">
+            {/* the call as theater — and the one unmissable play button */}
+            <div className="mt-6">
+              <Stage call={hero} currentTime={time} playing={playing} onPlay={togglePlay} />
+            </div>
+
+            <div className="mt-6">
               <Ledger
                 peaks={hero.peaks}
                 markers={markers}
@@ -181,7 +208,6 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
               />
             </div>
 
-            {/* ── transport ───────────────────────────────────── */}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -190,43 +216,43 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
               >
                 {playing ? '❚❚ pause' : '▶ play'}
               </button>
-              {hero.audioUrl && !soundOn && (
+              {soundAvailable && (
                 <button
                   type="button"
-                  onClick={enableSound}
-                  className="border border-ink px-3 py-1.5 font-sans text-xs hover:bg-ink hover:text-paper"
+                  onClick={toggleMute}
+                  className="border border-rule px-3 py-1.5 font-sans text-xs text-muted hover:border-ink hover:text-ink"
                 >
-                  ◉ sound on
+                  {muted ? 'unmute' : 'mute'}
                 </button>
               )}
               <span className="font-mono text-xs tnum text-muted">
                 {clock(time)} / {clock(duration)}
               </span>
-              {!soundOn && (
-                <span className="font-sans text-[10px] text-faint">
-                  everything here reads with the sound off
-                </span>
-              )}
+              <span className="font-sans text-[10px] text-faint">
+                {muted || !soundAvailable
+                  ? 'silent replay — everything still reads'
+                  : 'sound on · agent left ear, company right'}
+              </span>
+              {audioErr && <span className="font-sans text-xs text-accent">{audioErr}</span>}
             </div>
 
             <audio
               ref={audio}
               preload="none"
               className="hidden"
-              onTimeUpdate={(e) => soundOn && setTime(e.currentTarget.currentTime)}
+              onTimeUpdate={(e) => soundLive && setTime(e.currentTarget.currentTime)}
               onEnded={() => setPlaying(false)}
             />
 
             <TranscriptRail turns={hero.turns} currentTime={time} onSeek={seek} />
           </section>
 
-          {/* ── the other calls ───────────────────────────────── */}
           <aside className="space-y-4">
             <p className="font-sans text-[10px] uppercase tracking-[0.18em] text-faint">
               The other two calls
             </p>
             {others.map((c) => (
-              <OtherCall key={c.companyId} call={c} />
+              <OtherCall key={c.companyId} call={c} runId={story.runId} />
             ))}
 
             <p className="border-t border-rule pt-4 font-sans text-[11px] leading-relaxed text-muted">
@@ -244,39 +270,5 @@ export function Console({ story, archived }: { story: Story; archived: boolean }
 
       <DoorBar stats={story.totals} onPlay={togglePlay} playing={playing} />
     </>
-  );
-}
-
-function OtherCall({ call }: { call: StoryCall }) {
-  const flagged = call.flags.length > 0;
-  return (
-    <div className="border border-rule p-3">
-      <p className="font-serif text-[15px] leading-tight">{call.companyName}</p>
-      <p className="mt-1 font-mono text-[11px] tnum">
-        {call.opening !== null && flagged && (
-          <span className="text-faint line-through decoration-accent">{money(call.opening)}</span>
-        )}
-        {!flagged && call.allIn !== null && <span>{money(call.allIn)}</span>}
-        {flagged && call.allIn !== null && <span className="ml-2">{money(call.allIn)} all-in</span>}
-      </p>
-      <p className="mt-1 font-sans text-[11px] leading-relaxed text-muted">
-        {call.conceded ? (
-          <>moved under pressure</>
-        ) : (
-          <>
-            <span className="text-accent">✕ held firm</span> — we are showing you the call we
-            lost
-          </>
-        )}
-        {flagged && (
-          <>
-            {' · '}
-            <span className="text-accent">
-              +{money(call.fees.reduce((s, f) => s + f.amount, 0))} it did not volunteer
-            </span>
-          </>
-        )}
-      </p>
-    </div>
   );
 }
